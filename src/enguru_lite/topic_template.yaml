@@ -1,0 +1,44 @@
+# ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# EnGuru-lite: the hypothesis prompt. This file is the only input; every model and agent reads it.
+# Fill it in, then run:   ./enguru full topics/<this file>.yaml      (or ./enguru run … for the first pass only)
+# Only `topic` is required. Everything else makes the hypothesis sharper. Delete what you do not need.
+# ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1. THE IDEA ── one question, in plain words. It is also the PubMed search seed, so name the key terms.
+#    A strong question names five things:
+#      WHO / SETTING    the population, disease stage or system           e.g. stage II–III colon cancer after surgery
+#      WHAT             the marker, method, exposure or intervention      e.g. a pathology foundation model on H&E slides
+#      OUTCOME          what it should predict or change, and the metric  e.g. overall survival, C-index
+#      COMPARED WITH    today's best                                      e.g. TNM stage, or my clinical Cox model
+#      WHY / FOR WHOM   the mechanism or subgroup you suspect             e.g. the gain comes from tumour-stroma signal
+#    Pattern: "In <who>, does <what> <predict | improve | explain> <outcome> compared with <today's best>,
+#              and <for whom | through what mechanism>?"
+topic: >
+  Write your research question here.
+
+# 2. WHAT YOU HAVE AND WANT ── short labelled lines. Keep the ones you can answer; delete the rest.
+#    The data curator uses "Data I can use" and "Licence needs"; the hypothesis forge and critic use all of it.
+context: |
+  Data I can use:
+  Compute and time:
+  Licence needs:
+  My hunch:
+  What would change my mind:
+  Out of scope:
+  Where this should end up:
+
+# 3. YOUR BASELINE ── your own numbers so far (metric, cohort, n). Every hypothesis must state how it beats them,
+#    and numbers written here count as cited (they come from you). Leave empty if you have none yet.
+my_results: |
+
+# ...or a results file in your project, read fresh on every run (path relative to this file):
+# my_results_file: ../my_project/results/summary.md
+
+# 4. SEARCH SCOPE
+years: 10            # how far back to search PubMed
+seed_papers: []      # PMIDs or DOIs you know matter: read first, and used to test the search (recall check)
+
+# 5. OPTIONAL: settings for this topic only (all settings: src/enguru_lite/defaults.yaml)
+# settings:
+#   read: {max_papers: 80}
+#   llm: {model: qwen3:14b}

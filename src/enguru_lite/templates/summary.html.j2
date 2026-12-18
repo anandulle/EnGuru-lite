@@ -1,0 +1,142 @@
+{% macro p(pid) %}{% set r = ref.get(pid) %}{% if r %}<a href="https://pubmed.ncbi.nlm.nih.gov/{{ r.pmid }}/" title="{{ r.title }}">{{ r.cite }}</a>{% else %}{{ pid }}{% endif %}{% endmacro %}
+{% macro plist(ids, n=4) %}{% for pid in ids[:n] %}{{ p(pid) }}{{ ", " if not loop.last }}{% endfor %}{% if ids|length > n %} +{{ ids|length - n }} more{% endif %}{% endmacro %}
+{% set f = hyp.final %}
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>{{ topic.topic[:90] }} · EnGuru-lite</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--fg:#1b1b1f;--muted:#62636b;--line:#e4e5e9;--accent:#2563eb;--soft:#eef3ff;--good:#15803d;--warn:#b45309}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0e11;--card:#17181c;--fg:#ececf1;--muted:#9a9ba5;--line:#2a2b31;--accent:#6b9bff;--soft:#1a2340;--good:#4ade80;--warn:#fbbf24}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:920px;margin:0 auto;padding:32px 20px 80px}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:25px;line-height:1.3;margin:6px 0 6px}h2{font-size:19px;margin:0 0 10px;display:flex;gap:10px;align-items:center}
+.k{color:var(--muted);font-size:13px}.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0}
+.n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;flex:none}
+.path{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:18px 0}
+.path a{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--fg);position:relative}
+.path a:hover{border-color:var(--accent);text-decoration:none}.path b{display:block;font-size:13px;color:var(--accent)}.path span{font-size:13px;color:var(--muted)}
+.path a:not(:last-child)::after{content:"→";position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px}
+.hyp{border:2px solid var(--accent);background:linear-gradient(var(--soft),var(--card) 70%)}.hyp .s{font-size:18px;font-weight:600;line-height:1.45;margin:6px 0 12px}
+dl{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:10px 0 0}dt{color:var(--muted);font-size:13.5px}dd{margin:0}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600;font-size:12.5px}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.gap{border-left:3px solid var(--warn);padding:2px 0 2px 14px;margin:14px 0}.gap b{display:block}
+q{color:var(--muted);font-style:italic}q::before,q::after{content:""}
+details{margin:10px 0}summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:14px}
+.score{font-variant-numeric:tabular-nums}.ok{color:var(--good)}.warnc{color:var(--warn)}
+ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
+.num{border-bottom:1.5px dotted var(--accent);cursor:help;position:relative;font-variant-numeric:tabular-nums}
+.num.miss{border-bottom:1.5px dashed var(--warn)}.num.aim{border-bottom:1.5px dotted var(--muted)}
+.num .pop{display:none;position:absolute;left:-8px;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(420px,86vw);
+  background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.5 system-ui,sans-serif;
+  font-weight:400;font-style:normal;text-align:left;white-space:normal;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.num:hover .pop,.num:focus .pop,.num:focus-within .pop{display:block}.num:focus{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.pop .who{display:block;font-weight:600;color:var(--muted);margin-bottom:4px}.pop mark{background:#fde68a;color:#111;border-radius:3px;padding:0 2px}
+td.r .pop{right:-8px;left:auto}
+.q dl{grid-template-columns:130px 1fr}.q dd{font-size:14.5px}
+@media (max-width:720px){.path{grid-template-columns:1fr 1fr}.path a::after{display:none}dl{grid-template-columns:1fr}}
+@media print{.num .pop{display:none!important}.path a::after{display:none}details{display:block}details>*{display:block}}
+</style></head><body><main>
+<div class="k">EnGuru-lite · Generated {{ date }} · model {{ model }}</div>
+<h1>{{ topic.topic }}</h1>
+<section class="card q" id="question">
+  <dl>
+    {% if topic.context %}<dt>Goal and context</dt><dd>{{ topic.context }}</dd>{% endif %}
+    {% if topic.my_results %}<dt>Your results so far</dt><dd>{{ topic.my_results }}</dd>{% endif %}
+    <dt>How to read this</dt><dd class="k">Underlined numbers below show their source: hover or tap for the exact sentence from the paper's abstract, or from your results above. A <span class="num miss" tabindex="0">dashed<span class="pop">A dashed underline means the number was not found in the quoted sentences of the papers cited next to it, nor in your topic file: check it before using it.</span></span> underline marks a number that could not be traced.</dd>
+  </dl>
+</section>
+
+<nav class="path" aria-label="Pathway">
+  <a href="#lit"><b>1 Literature</b><span>{{ counts.read }} papers read · {{ lit.themes|length }} themes</span></a>
+  <a href="#data"><b>2 Data</b><span>{{ data.n_datasets }} datasets · {{ data.public }} public</span></a>
+  <a href="#results"><b>3 Results so far</b><span>{% if results.metrics %}{{ results.metrics[0].metric }}: {{ results.metrics[0].n }} results{% else %}{{ results.verified_findings }} findings{% endif %}</span></a>
+  <a href="#gaps"><b>4 Gaps</b><span>{{ gaps|length }} open problems</span></a>
+  <a href="#hyp"><b>5 Hypothesis</b><span>score {{ f.total }}/20 · {{ f.novelty.verdict }}</span></a>
+</nav>
+
+<section class="card hyp" id="hyp">
+  <h2><span class="n">5</span>Hypothesis</h2>
+  <div class="s">{{ f.statement|tr(f.evidence, aim=True) }}</div>
+  <dl>
+    <dt>Why</dt><dd>{{ f.rationale|tr(f.evidence) }}</dd>
+    <dt>Closes gap</dt><dd>{% for g in gaps if g.id == f.gap %}{{ g.title }}{% else %}{{ f.gap }}{% endfor %}</dd>
+    <dt>Test</dt><dd>{{ f.method|tr(f.evidence, aim=True) }}</dd>
+    <dt>Data</dt><dd>{{ f.data|tr(f.evidence) }}</dd>
+    <dt>Expected</dt><dd>{{ f.expected|tr(f.evidence, aim=True) }}</dd>
+    <dt>Rejected if</dt><dd>{{ f.falsified_if|tr(f.evidence, aim=True) }}</dd>
+    <dt>Is it new?</dt><dd><span class="{{ 'ok' if f.novelty.verdict == 'new' else 'warnc' }}">{{ f.novelty.verdict }}</span>: {{ f.novelty.why|tr }}
+      <span class="k">(PubMed “{{ f.novelty.query }}”: {{ f.novelty.count|num }} hits)</span></dd>
+    <dt>Reviewer score</dt><dd class="score">{{ f.total }}/20 · novelty {{ f.scores.novelty }}, feasibility {{ f.scores.feasibility }}, impact {{ f.scores.impact }}, testability {{ f.scores.testability }}</dd>
+    {% if f.next_steps %}<dt>First steps</dt><dd><ol style="margin:0;padding-left:18px">{% for s in f.next_steps %}<li>{{ s|tr(f.evidence, aim=True) }}</li>{% endfor %}</ol></dd>{% endif %}
+  </dl>
+  <details><summary>Other candidates ({{ hyp.candidates|length - 1 }}) and the reviewer's critique</summary>
+    <table><tr><th>Hypothesis</th><th class="r">Score</th><th>Novelty check</th></tr>
+    {% for c in hyp.candidates %}<tr><td>{% if c.id == f.id %}<b>chosen</b> · {% endif %}{{ c.statement|tr(c.evidence, aim=True) }}<div class="k">{{ c.critique|tr(c.evidence) }}</div></td>
+      <td class="r score">{{ c.total }}/20</td><td>{{ c.novelty.verdict }}</td></tr>{% endfor %}</table>
+  </details>
+</section>
+
+<section class="card" id="lit">
+  <h2><span class="n">1</span>Literature</h2>
+  <p>{{ lit.overview|tr(cards.keys()|list) }}</p>
+  <table><tr><th>Theme</th><th class="r">Papers</th><th>What it shows</th></tr>
+  {% for t in lit.themes %}<tr><td><b>{{ t.name }}</b></td><td class="r">{{ t.papers|length }}</td><td>{{ t.summary|tr(t.papers) }}<div class="k">e.g. {{ plist(t.papers, 3) }}</div></td></tr>{% endfor %}
+  </table>
+  <p class="k">PubMed: {{ counts.hits|num }} hits in the last {{ found.years }} years → {{ counts.screened|num }} abstracts screened → {{ counts.relevant|num }} relevant → {{ counts.read|num }} read{% if found.seeds.given %} · your seed papers found by the query: {{ found.seeds.found_by_query|length }} of {{ found.seeds.given|length }}{% endif %}.</p>
+</section>
+
+<section class="card" id="data">
+  <h2><span class="n">2</span>Data</h2>
+  {% if data.datasets %}
+  <table><tr><th>Dataset or cohort (as named in the abstracts)</th><th class="r">Papers</th><th class="r">Largest n</th><th>Known repository</th></tr>
+  {% for d in data.datasets[:10] %}<tr><td>{{ d.name }}<div class="k">{{ plist(d.papers, 3) }}</div></td><td class="r">{{ d.papers|length }}</td>
+    <td class="r">{% if d.max_n %}{% if d.max_n_paper %}<span class="num" tabindex="0">{{ d.max_n|num }}<span class="pop" role="tooltip"><span class="who">{{ p(d.max_n_paper) }}</span>This size is stated in the paper's abstract (checked by code).</span></span>{% else %}{{ d.max_n|num }}{% endif %}{% endif %}</td>
+    <td>{{ "yes" if d.public else "" }}</td></tr>{% endfor %}
+  </table>
+  <p class="k">Access routes and licence terms are not in abstracts: the scientist brief (<code>./enguru scientist</code>) checks them on each provider's page.</p>{% else %}<p class="k">The abstracts name no datasets.</p>{% endif %}
+  {% if data.data_types %}<p><b>Data types:</b> {% for t in data.data_types %}{{ t.name }} <span class="k">({{ t.papers }})</span>{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
+</section>
+
+<section class="card" id="results">
+  <h2><span class="n">3</span>Results so far</h2>
+  {% if results.metrics %}
+  <table><tr><th>Measure</th><th class="r">Results</th><th class="r">Median</th><th class="r">Range</th><th>Best reported</th></tr>
+  {% for m in results.metrics %}<tr><td>{{ m.metric }}</td><td class="r">{{ m.n }}{% if m.n_validation %}<div class="k">{{ m.n_validation }} on validation</div>{% endif %}</td>
+    <td class="r"><span class="num" tabindex="0">{{ m.median }}<span class="pop" role="tooltip"><span class="who">Computed by EnGuru</span>The median of {{ m.n }} values reported in {{ m.papers|length }} papers{% if results.training_left_out is defined %}; values the papers report for their training sets are left out{% endif %}. It mixes tasks and cohorts: read it as the typical range, not a benchmark.</span></span></td>
+    <td class="r">{% if m.low_row is defined %}{{ (m.low_row.value|num)|tr(extra=[m.low_row.paper|src(m.low_row.quote)]) }}–{{ (m.high_row.value|num)|tr(extra=[m.high_row.paper|src(m.high_row.quote)]) }}{% else %}{{ m.low }}–{{ m.high }}{% endif %}</td>
+    <td>{% if m.best %}{{ (m.best.value|num)|tr(extra=[m.best.paper|src(m.best.quote)]) }} · {{ p(m.best.paper) }}{% if m.best.setting == 'validation' %} <span class="tag">validation</span>{% endif %}{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% if results.training_left_out %}<p class="k">{{ results.training_left_out }} values that papers report for their training sets are left out of the median, range and best: they flatter a model.</p>{% endif %}{% endif %}
+  <details><summary>Key findings, quoted from the abstracts ({{ results.key_findings|length }})</summary><ul>
+  {% for k in results.key_findings %}<li>{{ k.text|tr(extra=[k.paper|src(k.quote)]) }} <q>“{{ k.quote }}”</q> — {{ p(k.paper) }}</li>{% endfor %}</ul></details>
+  <p class="k">Every number here was found in its paper's abstract by code ({{ results.verified_findings }} verified findings; {{ read.dropped_findings }} unverifiable ones were dropped).</p>
+</section>
+
+<section class="card" id="gaps">
+  <h2><span class="n">4</span>Gaps</h2>
+  {% for g in gaps %}<div class="gap"><b>{{ g.id }} · {{ g.title }}</b> <span class="tag">{{ g.kind }}</span>
+    <div>{{ g.missing|tr(g.evidence) }} <span class="k">{{ g.why|tr(g.evidence) }}</span></div><div class="k">Shown by: {{ plist(g.evidence, 5) }}</div></div>{% endfor %}
+</section>
+
+<section class="card">
+  <h2>Go deeper</h2>
+  <details><summary>All {{ counts.read }} papers read, with their main claim</summary>
+    <table><tr><th>Paper</th><th>Main claim</th></tr>
+    {% for pid, c in cards.items() %}{% set pp = papers[pid] %}<tr><td style="white-space:nowrap"><a href="https://pubmed.ncbi.nlm.nih.gov/{{ pp.pmid }}/" title="{{ pp.title }}">{{ pp.first_author }} {{ pp.pub_date or pp.year }}</a>{% if pp.review %} <span class="tag">review</span>{% endif %}</td><td>{{ c.claim|tr([pid]) }}</td></tr>{% endfor %}
+    </table></details>
+  <details><summary>How the search ran</summary>
+    <p class="k">Criteria: {{ found.criteria }}</p>
+    <p class="k" style="word-break:break-word">Query ({{ found.count|num }} hits{% if found.precision is defined %}, {{ (found.precision * 100)|round|int }}% of the top 20 titles judged on topic{% endif %}{% if found.seeds.given %}, {{ found.seeds.found_by_query|length }} of {{ found.seeds.given|length }} seed papers found{% endif %}, after {{ found.rounds|length }} tries): {{ found.query }}</p>
+    <p class="k">Left out after fetching: {% for k, v in found.dropped.items() %}{{ k }} {{ v }}{{ ", " if not loop.last }}{% endfor %}. Abstracts that could not be screened: {{ screened.failed }}; could not be read: {{ read.failed|length }}.</p>
+  </details>
+  <p class="k">Files in this folder: summary.md (this page as text), and one JSON file per step (search, screen, read, literature, data, results, gaps, hypothesis) with everything behind it.</p>
+</section>
+
+<section class="card"><h2>References</h2><ol style="font-size:13.5px">
+{% for r in refs %}<li>{{ r.authors }}. {{ r.title }}. <i>{{ r.published }}</i> <a href="https://pubmed.ncbi.nlm.nih.gov/{{ r.pmid }}/">PMID {{ r.pmid }}</a></li>{% endfor %}
+</ol></section>
+</main></body></html>

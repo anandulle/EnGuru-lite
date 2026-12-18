@@ -1,0 +1,98 @@
+{% set b = brief %}
+# PI brief: {{ topic.topic }}
+
+EnGuru scientist brief · Generated {{ date }} · checks {{ "passed" if v.ok else "FAILED" }} · {{ refs|length }} PubMed records resolved
+{% if not v.ok %}
+
+**Checks failed: read with care.**
+{% for e in v.errors[:12] %}
+- {{ e.stage }}: {{ e.msg }}
+{% endfor %}
+{% endif %}
+{% if b.bottom_line %}
+
+## Bottom line
+
+{{ b.bottom_line|tr }}
+{% endif %}
+{% if final %}
+
+## Recommended hypothesis
+
+**{{ final.statement|tr }}**
+
+- **Why:** {{ final.rationale|tr }}
+{% if final.why_now %}
+- **Why now:** {{ final.why_now|tr }}
+{% endif %}
+- **Prediction:** {{ final.prediction|tr }}
+- **Test:** {{ final.test|tr }}
+- **Data:** {% for d in used %}{{ d.name }} ({{ d.access }}, {{ d.licence }}){{ "; " if not loop.last }}{% else %}{{ (final.datasets or [])|join(", ") }}{% endfor %}
+
+- **Drop it if:** {{ final.kill|tr }}
+- **Is it new?** {{ final.novelty.verdict }}: {{ final.novelty.why|tr }}
+{% for x in final.risks or [] %}
+- **Risk:** {{ x.risk|tr }} → {{ x.mitigation|tr }}
+{% endfor %}
+{% for x in final.next_steps or [] %}
+{{ loop.index }}. {{ x|tr }}
+{% endfor %}
+{% endif %}
+
+## Where the field stands
+
+**Known**
+{% for x in b.known or [] %}
+- {{ x.text|tr }} ({% for p in x.pmids or [] %}PMID {{ p }}{{ ", " if not loop.last }}{% endfor %})
+{% endfor %}
+
+**Contested**
+{% for x in b.contested or [] %}
+- {{ x.text|tr }} ({% for p in x.pmids or [] %}PMID {{ p }}{{ ", " if not loop.last }}{% endfor %})
+{% endfor %}
+
+## Data, models and their terms
+
+{{ (b.data_take or ds.summary)|tr }}
+
+| Resource | What it holds | Access | Licence | Commercial | Share derived | Good for |
+|---|---|---|---|---|---|---|
+{% for d in ds.datasets %}
+| {{ d.name }}{{ " (" ~ d.kind ~ ")" if d.kind != "dataset" }} | {{ d.modality }}{{ "; " ~ d.size if d.size }} | {{ d.access }} | {% if d.verified %}{{ d.licence }} ({{ d.licence_url }}, checked {{ d.checked_on }}){% else %}Not verified{% endif %} | {{ d.commercial }} | {{ d.share_derived }} | {{ d.fit }} |
+{% endfor %}
+
+## Gaps that matter
+{% for g in b.gaps or [] %}
+{{ loop.index }}. **{{ g.title|tr }}** {{ g.why|tr }}
+{% endfor %}
+
+## Beyond the topic
+
+{{ (b.frontier_take or fr.summary)|tr }}
+{% for l in fr.levers %}
+- **{{ l.name }}** ({{ l.kind }}, {{ l.maturity }}): {{ l.what|tr }} {{ l.why_it_matters|tr }} Measurable from: {{ l.measurable_from|tr }}.{% for e in l.evidence %} {{ e.finding|tr }} (PMID {{ e.pmid }}).{% endfor %}
+
+{% endfor %}
+
+## How the hypothesis was chosen
+
+{{ review.summary|tr }}
+{% for c in rows %}
+- {{ c.id }}{{ " (chosen)" if c.id == cand.chosen }} [{{ c.strategy }}, {{ scores.get(c.id, {}).total or "–" }}/25]: {{ c.statement|tr }}
+{% endfor %}
+{% if b.next_steps %}
+
+## Next steps
+{% for s in b.next_steps %}
+{{ loop.index }}. {{ s|tr }}
+{% endfor %}
+{% endif %}
+{% if b.confidence %}
+
+**How sure are we?** {{ b.confidence|tr }}
+{% endif %}
+
+## References
+{% for x in refs.values()|sort(attribute='authors') %}
+{{ loop.index }}. {{ x.authors }}. {{ x.title }}. {{ x.published }} PMID {{ x.pmid }}. https://pubmed.ncbi.nlm.nih.gov/{{ x.pmid }}/
+{% endfor %}

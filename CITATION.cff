@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use EnGuru-lite, please cite it as below."
+title: "EnGuru-lite: an agentic workflow from a research question to a checked hypothesis and PI brief"
+version: 1.0.0
+date-released: 2026-12-18
+abstract: >
+  An unattended workflow that turns a research question into a literature map, a dataset table with licence terms
+  checked at the source, and a ranked, testable hypothesis. An open-weight model does the first pass over PubMed;
+  a team of Claude Code agents (data curator, frontier scout, hypothesis forge, critic, brief writer) builds on it;
+  deterministic code verifies every PMID, quote, number and licence before the brief is drawn.
+authors:
+  - name: "anandulle"
+  - name: "Claude Opus (Anthropic), AI agents"
+keywords: [agentic workflow, hypothesis generation, literature review, PubMed, Claude Code, research automation]

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 465" width="1400" height="465" role="img" aria-label="The scientist team&#x27;s sandbox: what it reads, may do and may not do; what code does after it">
+<title>The scientist team&#x27;s sandbox: what it reads, may do and may not do; what code does after it</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333333"/></marker></defs>
+<rect width="100%" height="100%" fill="#FFFFFF"/>
+<rect x="30" y="50" width="330" height="380" rx="7" fill="#FFFFFF" stroke="#222222" stroke-width="1.6"/>
+<text x="46" y="78" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">What the team reads</text>
+<text x="46" y="108" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">runs/&lt;run&gt;/*.json</text>
+<text x="46" y="125" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">the finished first pass</text>
+<text x="46" y="154" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">runs/&lt;run&gt;/topic.json</text>
+<text x="46" y="171" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">your question, context, baseline</text>
+<text x="46" y="200" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">.claude/agents/*.md</text>
+<text x="46" y="217" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">the five agent prompts</text>
+<text x="46" y="246" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">scientist/conductor.md</text>
+<text x="46" y="263" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">the conductor&#x27;s prompt</text>
+<text x="46" y="292" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">scientist/playbook.md</text>
+<text x="46" y="309" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">the standard every agent follows</text>
+<text x="46" y="338" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">scientist/known_datasets.yaml</text>
+<text x="46" y="355" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">licence terms already checked</text>
+<text x="46" y="384" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">PubMed and the open web</text>
+<text x="46" y="401" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">through the allowed tools only</text>
+<path d="M 360 240 L 398 240" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="400" y="30" width="600" height="410" rx="12" fill="#FFFDFB" stroke="#B5562F" stroke-width="1.8" stroke-dasharray="9 5"/>
+<text x="420" y="58" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">Sandbox: one claude -p session, started by ./enguru scientist</text>
+<text x="420" y="88" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">--permission-mode dontAsk</text>
+<text x="640" y="88" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">anything not allowed below is refused, never asked</text>
+<text x="420" y="107" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">--strict-mcp-config</text>
+<text x="640" y="107" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">no MCP servers (no mail, drive or calendar)</text>
+<text x="420" y="126" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">--setting-sources project</text>
+<text x="640" y="126" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">your personal Claude settings are not loaded</text>
+<text x="420" y="145" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">--no-session-persistence</text>
+<text x="640" y="145" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">nothing is kept after the run</text>
+<text x="420" y="164" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">environment</text>
+<text x="640" y="164" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">NCBI, LLM and Kaggle keys removed before start</text>
+<rect x="420" y="196" width="270" height="150" rx="7" fill="#EEF6F0" stroke="#2E7D4F" stroke-width="1.4"/>
+<text x="429" y="215" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">Allowed</text>
+<text x="429" y="231" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">write and edit only in runs/&lt;run&gt;/</text>
+<text x="429" y="245.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">   scientist/ (its own files)</text>
+<text x="429" y="260.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">./enguru pubmed search | show</text>
+<text x="429" y="274.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">./enguru verify</text>
+<text x="429" y="289.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">web search, web fetch</text>
+<text x="429" y="303.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">start the five subagents</text>
+<rect x="710" y="196" width="270" height="150" rx="7" fill="#FBEDEC" stroke="#B3261E" stroke-width="1.4"/>
+<text x="719" y="215" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">Denied</text>
+<text x="719" y="231" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">reading .env (your keys)</text>
+<text x="719" y="245.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">reading ~/.ssh, ~/.kaggle, ~/.aws,</text>
+<text x="719" y="260.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">   ~/.config</text>
+<text x="719" y="274.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">any other shell command, incl.</text>
+<text x="719" y="289.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">   chaining, $(…) and redirects</text>
+<text x="719" y="303.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#1D1D1D" text-anchor="start">writing anywhere else</text>
+<text x="420" y="380" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">Checked with a live session: chained commands, $(…), redirects, writes outside the run folder</text>
+<text x="420" y="398" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">and listing ~ were all refused. Every tool call is logged to scientist/team.log (who did</text>
+<text x="420" y="416" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">what). The session has a time limit (default 120 min); stopping keeps finished files.</text>
+<path d="M 1000 240 L 1038 240" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="1040" y="50" width="330" height="380" rx="7" fill="#F1F1F1" stroke="#4A4A4A" stroke-width="1.6"/>
+<text x="1056" y="78" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">After the session: code only</text>
+<text x="1056" y="112" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">1  ./enguru verify</text>
+<text x="1056" y="129" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">PMIDs, quotes, numbers, licence</text>
+<text x="1056" y="146" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">rules → scientist/verify.json</text>
+<text x="1056" y="186" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">2  licence pages re-read</text>
+<text x="1056" y="203" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">public https only; every redirect</text>
+<text x="1056" y="220" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">hop checked (no local network)</text>
+<text x="1056" y="260" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">3  brief drawn</text>
+<text x="1056" y="277" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">escaped text, no JavaScript,</text>
+<text x="1056" y="294" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">strict Content-Security-Policy</text>
+<text x="1056" y="334" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="bold" font-style="normal" fill="#1D1D1D" text-anchor="start">4  output</text>
+<text x="1056" y="351" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">scientist/brief.html and brief.md,</text>
+<text x="1056" y="368" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5A5A5A" text-anchor="start">failures listed at the top</text>
+</svg>

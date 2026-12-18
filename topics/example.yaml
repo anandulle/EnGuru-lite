@@ -1,0 +1,17 @@
+# A filled example of the hypothesis prompt template (src/enguru_lite/topic_template.yaml).
+# Try it:  ./enguru run topics/example.yaml --quick      (a 12-minute first pass on this machine)
+
+topic: >
+  In people treated for early breast cancer, does regular physical activity after diagnosis improve overall survival
+  compared with low activity, and does the benefit differ by tumour subtype (for example ER-positive vs
+  triple-negative)?
+
+context: |
+  Data I can use: published cohorts and trials only; no individual patient data yet.
+  Licence needs: results must be publishable; commercial use not needed.
+  My hunch: the benefit is larger in ER-positive disease, through lower circulating oestrogen and insulin.
+  What would change my mind: a dose-response that disappears after adjusting for baseline frailty.
+  Out of scope: physical activity before diagnosis; prevention.
+  Where this should end up: the aims of a grant for a pragmatic exercise trial.
+
+years: 10

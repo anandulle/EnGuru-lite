@@ -1,0 +1,156 @@
+{% macro r(pid) %}{% set x = refs.get(pid|string) %}{% if x %}<a href="https://pubmed.ncbi.nlm.nih.gov/{{ x.pmid }}/" title="{{ x.title }}">{{ x.cite }}</a>{% else %}<a href="https://pubmed.ncbi.nlm.nih.gov/{{ pid|string|replace('/', '') }}/">PMID {{ pid }}</a>{% endif %}{% endmacro %}
+{% macro rs(ids, n=4) %}{% for p in (ids or [])[:n] %}{{ r(p) }}{{ ", " if not loop.last }}{% endfor %}{% if (ids or [])|length > n %} +{{ ids|length - n }}{% endif %}{% endmacro %}
+{% macro yn(v) %}<span class="yn {{ v }}">{{ {'yes': 'Yes', 'no': 'No'}.get(v, '?') }}</span>{% endmacro %}
+{% set b = brief %}
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>PI brief · {{ (topic.topic or '')[:80] }}</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--fg:#1b1b1f;--muted:#62636b;--line:#e4e5e9;--accent:#2563eb;--soft:#eef3ff;--good:#15803d;--goodbg:#e8f6ee;--warn:#a15c07;--warnbg:#fdf3e2;--bad:#b42318;--badbg:#fdecea;--grey:#5b5d66;--greybg:#eef0f3}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0e11;--card:#17181c;--fg:#ececf1;--muted:#9a9ba5;--line:#2a2b31;--accent:#6b9bff;--soft:#1a2340;--good:#4ade80;--goodbg:#12301f;--warn:#fbbf24;--warnbg:#33270d;--bad:#f87171;--badbg:#3a1717;--grey:#b3b5be;--greybg:#24262c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1060px;margin:0 auto;padding:32px 20px 80px}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:25px;line-height:1.3;margin:6px 0 6px}h2{font-size:19px;margin:0 0 10px;display:flex;gap:10px;align-items:center}h3{font-size:15px;margin:14px 0 4px}
+.k{color:var(--muted);font-size:13px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0}
+.n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;flex:none}
+.lead{font-size:17px;line-height:1.55}
+.hyp{border:2px solid var(--accent);background:linear-gradient(var(--soft),var(--card) 70%)}.hyp .s{font-size:18px;font-weight:600;line-height:1.45;margin:6px 0 12px}
+dl{display:grid;grid-template-columns:150px 1fr;gap:7px 14px;margin:10px 0 0}dt{color:var(--muted);font-size:13.5px}dd{margin:0}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600;font-size:12.5px}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.a-open,.m-established{background:var(--goodbg);color:var(--good)}.a-registration,.a-on.request,.m-emerging{background:var(--warnbg);color:var(--warn)}
+.a-controlled{background:var(--badbg);color:var(--bad)}.a-unknown,.m-speculative,.kind{background:var(--greybg);color:var(--grey)}
+.yn{font-weight:600}.yn.yes{color:var(--good)}.yn.no{color:var(--bad)}.yn.unknown{color:var(--grey)}
+.lic{font-weight:600}.unver{color:var(--grey);font-style:italic}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.two ul{margin:0}
+.gap{border-left:3px solid var(--warn);padding:2px 0 2px 14px;margin:12px 0}.gap b{display:block}
+.alert{border-color:var(--bad);background:var(--badbg)}
+details{margin:10px 0}summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:14px}
+ul,ol{padding-left:20px;margin:6px 0}li{margin:4px 0}.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 12px;font-size:12.5px;color:var(--muted)}
+.win td{background:var(--soft)}
+.num{border-bottom:1.5px dotted var(--accent);cursor:help;position:relative;font-variant-numeric:tabular-nums}
+.num.miss{border-bottom:1.5px dashed var(--warn)}.num.aim{border-bottom:1.5px dotted var(--muted)}
+.num .pop{display:none;position:absolute;left:-8px;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(420px,86vw);
+  background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.5 system-ui,sans-serif;
+  font-weight:400;font-style:normal;text-align:left;white-space:normal;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.num:hover .pop,.num:focus .pop,.num:focus-within .pop{display:block}.num:focus{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.pop .who{display:block;font-weight:600;color:var(--muted);margin-bottom:4px}.pop mark{background:#fde68a;color:#111;border-radius:3px;padding:0 2px}
+@media (max-width:760px){.two{grid-template-columns:1fr}dl{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
+@media print{.num .pop{display:none!important}details{display:block}details>*{display:block}}
+</style></head><body><main>
+<div class="k">EnGuru scientist brief · Generated {{ date }} · checks {{ "passed" if v.ok else "FAILED" }} · {{ refs|length }} PubMed records resolved{% if has_summary %} · <a href="../summary.html">first-pass summary</a>{% endif %}</div>
+<h1>{{ topic.topic }}</h1>
+<p class="k">How to read numbers: a <span class="num" tabindex="0">blue dotted<span class="pop" role="tooltip">Hover or tap shows the exact sentence from the paper's abstract (or your topic file) that states the number. The checker confirmed the sentence is verbatim.</span></span> number shows its source on hover or tap · <span class="num aim" tabindex="0">grey<span class="pop" role="tooltip">Part of the plan (a target, threshold or design figure), not checked against a paper's abstract.</span></span> = part of the plan (target, threshold or design figure) · <span class="num miss" tabindex="0">dashed orange<span class="pop" role="tooltip">Not found in any checked quote: verify before use.</span></span> = not traced, check it.</p>
+
+{% if not v.ok %}
+<section class="card alert"><h2>Checks failed: read with care</h2><ul>
+{% for e in v.errors[:12] %}<li><b>{{ e.stage }}</b>: {{ e.msg }}</li>{% endfor %}</ul></section>
+{% endif %}
+
+{% if b.bottom_line %}<section class="card"><h2>Bottom line</h2><p class="lead">{{ b.bottom_line|tr }}</p></section>{% endif %}
+
+{% if final %}
+<section class="card hyp" id="hyp">
+  <h2><span class="n">★</span>Recommended hypothesis</h2>
+  <div class="s">{{ final.statement|tr(aim=True) }}</div>
+  <dl>
+    <dt>Why</dt><dd>{{ final.rationale|tr(final.quotes) }}{% if final.pmids %} <span class="k">({{ rs(final.pmids, 5) }})</span>{% endif %}</dd>
+    {% if final.why_now %}<dt>Why now</dt><dd>{{ final.why_now|tr(final.quotes) }}</dd>{% endif %}
+    <dt>Prediction</dt><dd><b>{{ final.prediction|tr(aim=True) }}</b></dd>
+    <dt>Test</dt><dd>{{ final.test|tr(aim=True) }}</dd>
+    <dt>Data</dt><dd>{% for d in used %}<span class="chip a-{{ d.access }}">{{ d.name }}</span> <span class="k">{{ d.licence }}{{ "" if d.verified else "" }}</span>{{ " · " if not loop.last }}{% else %}{{ (final.datasets or [])|join(", ") }}{% endfor %}</dd>
+    <dt>Drop it if</dt><dd>{{ final.kill|tr(aim=True) }}</dd>
+    <dt>Is it new?</dt><dd><b>{{ final.novelty.verdict }}</b>: {{ final.novelty.why|tr }}{% if final.novelty.nearest %} <span class="k">Nearest: {{ rs(final.novelty.nearest, 4) }}</span>{% endif %}</dd>
+    {% set sc = scores.get(cand.chosen) %}{% if sc %}<dt>Critic's score</dt><dd>{{ sc.total }}/25 · novelty {{ sc.novelty }}, rigour {{ sc.rigour }}, feasibility {{ sc.feasibility }}, impact {{ sc.impact }}, clarity {{ sc.clarity }}<div class="k">{{ sc.verdict }}</div></dd>{% endif %}
+    {% if final.risks %}<dt>Risks</dt><dd><ul>{% for x in final.risks %}<li>{{ x.risk|tr(aim=True) }} <span class="k">→ {{ x.mitigation|tr(aim=True) }}</span></li>{% endfor %}</ul></dd>{% endif %}
+    {% if final.next_steps %}<dt>First steps</dt><dd><ol>{% for x in final.next_steps %}<li>{{ x|tr(aim=True) }}</li>{% endfor %}</ol></dd>{% endif %}
+  </dl>
+</section>
+{% endif %}
+
+{% if b.known or b.contested %}
+<section class="card" id="field">
+  <h2><span class="n">1</span>Where the field stands</h2>
+  <div class="two">
+    <div><h3>Known</h3><ul>{% for x in b.known %}<li>{{ x.text|tr(x.quotes) }} <span class="k">{{ rs(x.pmids, 3) }}</span></li>{% endfor %}</ul></div>
+    <div><h3>Contested</h3><ul>{% for x in b.contested %}<li>{{ x.text|tr(x.quotes) }} <span class="k">{{ rs(x.pmids, 3) }}</span></li>{% endfor %}</ul></div>
+  </div>
+</section>
+{% endif %}
+
+<section class="card" id="data">
+  <h2><span class="n">2</span>Data, models and their terms</h2>
+  {% if b.data_take %}<p>{{ b.data_take|tr }}</p>{% elif ds.summary %}<p>{{ ds.summary|tr }}</p>{% endif %}
+  <div class="legend"><span><span class="chip a-open">open</span> download now</span><span><span class="chip a-registration">registration</span> free account or data use agreement</span><span><span class="chip a-controlled">controlled</span> committee approval (dbGaP/EGA)</span><span><span class="chip a-unknown">unknown</span></span><span>Hover a licence for the provider's exact words; ✓ = code re-read the page and found them; <i>Not verified</i> = check before use.</span></div>
+  <table>
+    <tr><th>Resource</th><th>What it holds</th><th>Access</th><th>Licence / terms</th><th>Commercial use</th><th>Share derived data</th><th>Good for here</th></tr>
+    {% for d in ds.datasets %}
+    <tr><td><b>{{ d.name }}</b>{% if d.kind != 'dataset' %} <span class="chip kind">{{ d.kind }}</span>{% endif %}{% if d.pmids %}<div class="k">{{ rs(d.pmids, 2) }}</div>{% endif %}</td>
+      <td>{{ d.modality }}{% if d.size %}<div class="k">{% if d.size_quote %}{{ d.size|tr([{"pmid": d.size_source|replace("PMID", "")|trim, "quote": d.size_quote}]) }}{% elif (d.size_source or "").startswith("https://") %}<span class="num" tabindex="0">{{ d.size }}<span class="pop" role="tooltip"><span class="who"><a href="{{ d.size_source }}" rel="noopener noreferrer">Provider's page</a></span>Size as stated on the provider's page.</span></span>{% else %}{{ d.size }}{% endif %}{% if d.endpoints %} · {{ d.endpoints }}{% endif %}</div>{% endif %}</td>
+      <td><span class="chip a-{{ d.access }}">{{ d.access }}</span></td>
+      <td>{% if d.verified %}{% set st = (v.terms or {}).get(d.name) %}<span class="num lic" tabindex="0">{{ d.licence }}<span class="pop" role="tooltip"><span class="who"><a href="{{ d.licence_url }}" rel="noopener noreferrer">Provider's page</a> · read {{ d.checked_on }}</span>{% if d.terms_quote %}“{{ d.terms_quote }}”{% else %}Terms carried over from the checked list (scientist/known_datasets.yaml).{% endif %}<span class="k" style="display:block;margin-top:6px">{% if st == 'confirmed' %}✓ Code re-read the page and found this sentence verbatim.{% elif st == 'unread' %}The page needs a browser; code could not re-read it.{% elif st == 'mismatch' %}✗ Code could not find this sentence on the page.{% endif %}</span></span></span> {{ "✓" if st == 'confirmed' else "" }}<div class="k">read {{ d.checked_on }}</div>{% else %}<span class="unver">Not verified</span>{% if d.terms_note %}<div class="k">{{ d.terms_note }}</div>{% endif %}{% endif %}</td>
+      <td>{{ yn(d.commercial) }}</td><td>{{ yn(d.share_derived) }}</td>
+      <td>{{ d.fit }}{% if d.note %}<div class="k">{{ d.note }}</div>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% if ds.not_usable %}<details><summary>Considered and set aside ({{ ds.not_usable|length }})</summary><ul>{% for x in ds.not_usable %}<li><b>{{ x.name }}</b>: {{ x.why }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+
+{% if b.gaps %}
+<section class="card" id="gaps">
+  <h2><span class="n">3</span>Gaps that matter</h2>
+  {% for g in b.gaps %}<div class="gap"><b>{{ loop.index }}. {{ g.title|tr(g.quotes) }}</b>{{ g.why|tr(g.quotes) }} <span class="k">{{ rs(g.pmids, 3) }}</span></div>{% endfor %}
+</section>
+{% endif %}
+
+<section class="card" id="frontier">
+  <h2><span class="n">4</span>Beyond the topic: what could move the gaps</h2>
+  {% if b.frontier_take %}<p>{{ b.frontier_take|tr }}</p>{% elif fr.summary %}<p>{{ fr.summary|tr }}</p>{% endif %}
+  <table>
+    <tr><th>Lever</th><th>Why it could matter</th><th>Measurable from</th><th>Evidence</th></tr>
+    {% for l in fr.levers %}
+    <tr><td><b>{{ l.name }}</b><div><span class="chip kind">{{ l.kind }}</span> <span class="chip m-{{ l.maturity }}">{{ l.maturity }}</span></div></td>
+      <td>{{ l.what|tr(l.evidence) }}<div class="k">{{ l.why_it_matters|tr(l.evidence) }}{% if l.gap %} ({{ l.gap }}){% endif %}</div></td>
+      <td>{{ l.measurable_from|tr }}</td>
+      <td>{% for e in l.evidence %}<div>{{ e.finding|tr([e]) }} <span class="k">{{ r(e.pmid) }}</span></div>{% endfor %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section class="card" id="choice">
+  <h2><span class="n">5</span>How the hypothesis was chosen</h2>
+  {% if review.summary %}<p>{{ review.summary|tr }}</p>{% endif %}
+  <table>
+    <tr><th>Id</th><th>Strategy</th><th>Hypothesis</th><th class="r">Critic /25</th><th>New?</th></tr>
+    {% for c in rows %}{% set sc = scores.get(c.id, {}) %}
+    <tr class="{{ 'win' if c.id == cand.chosen }}"><td>{{ c.id }}{% if c.id == cand.chosen %} ★{% endif %}</td><td>{{ c.strategy }}</td>
+      <td>{{ c.statement|tr(aim=True) }}{% if sc.verdict %}<div class="k">{{ sc.verdict|tr }}{% if sc.fatal %} <b>Fatal: {{ sc.fatal }}</b>{% endif %}</div>{% endif %}</td>
+      <td class="r">{{ sc.total if sc else "–" }}</td><td>{{ c.novelty.verdict if c.novelty }}</td></tr>
+    {% endfor %}
+  </table>
+  {% if review.tournament or review.demands %}
+  <details><summary>Head-to-head, the critic's demands, and what changed</summary>
+    {% if review.tournament %}<h3>Head-to-head</h3><ul>{% for t in review.tournament %}<li>{{ t.a }} vs {{ t.b }} → <b>{{ t.winner }}</b>: {{ t.why|tr }}</li>{% endfor %}</ul>{% endif %}
+    {% if review.demands %}<h3>Demands</h3><ol>{% for d in review.demands %}<li>{{ d|tr(aim=True) }}</li>{% endfor %}</ol>{% endif %}
+    {% if final.changes %}<h3>What the refinement changed</h3><p>{{ final.changes|tr(aim=True) }}</p>{% endif %}
+  </details>
+  {% endif %}
+</section>
+
+{% if b.next_steps or b.confidence %}
+<section class="card" id="next">
+  <h2><span class="n">6</span>Next steps and confidence</h2>
+  {% if b.next_steps %}<ol>{% for s in b.next_steps %}<li>{{ s|tr(aim=True) }}</li>{% endfor %}</ol>{% endif %}
+  {% if b.confidence %}<p class="k"><b>How sure are we?</b> {{ b.confidence|tr }}</p>{% endif %}
+  {% if v.warnings %}<details><summary>Checker notes ({{ v.warnings|length }})</summary><ul>{% for w in v.warnings %}<li>{{ w.stage }}: {{ w.msg }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+{% endif %}
+
+<section class="card" id="refs">
+  <h2>References</h2>
+  <ol>{% for x in refs.values()|sort(attribute='authors') %}<li>{{ x.authors }}. {{ x.title }}. <i>{{ x.published }}</i> <a href="https://pubmed.ncbi.nlm.nih.gov/{{ x.pmid }}/">PMID {{ x.pmid }}</a></li>{% endfor %}</ol>
+</section>
+</main></body></html>

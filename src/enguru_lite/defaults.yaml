@@ -1,0 +1,47 @@
+# Default settings. Override any of them in ./settings.yaml (all topics) or in a topic file's `settings:` block
+# (that topic only). Secrets never go here: they live in .env.
+
+llm:
+  provider: ollama              # ollama (local, free) | openai (any OpenAI-compatible server: vLLM, LM Studio, hosted APIs)
+  model: qwen3:8b
+  base_url: ""                  # empty = http://localhost:11434 (ollama) or http://localhost:8000/v1 (openai)
+  api_key_env: LLM_API_KEY      # name of the .env variable holding the key (openai provider only)
+  json_mode: true               # ask the server for JSON output
+  think: false                  # Qwen3 / DeepSeek reasoning traces off: faster, and the checks below catch errors
+  num_ctx: 16384                # context window (ollama)
+  max_output_tokens: 4000
+  temperature: 0
+  seed: 42
+  timeout_seconds: 600
+  retries: 2                    # a rejected answer is asked again with the reason, this many times
+  concurrency: 2                # parallel requests (2 suits Ollama on a 16 GB Mac; 8+ for a GPU server)
+  extra_body: {}                # extra request fields for an openai-type server (vLLM: chat_template_kwargs)
+
+search:
+  min_hits: 40                  # the query agent widens the PubMed query below this many hits...
+  max_hits: 5000                # ...and narrows it above this many
+  rounds: 3                     # query revisions at most
+  max_papers: 300               # abstracts fetched (most relevant first) and screened
+
+read:
+  max_papers: 60                # relevant abstracts read into evidence cards (your seed papers first)
+  max_reviews: 8                # of which reviews at most (they state open problems)
+
+hypothesis:
+  candidates: 4                 # hypotheses drafted, novelty-checked against PubMed, scored; the best is refined
+
+kaggle:                         # ./enguru kaggle: the same workflow, with the model on Kaggle's free GPUs (T4 x2)
+  accelerator: NvidiaTeslaT4    # "GPU T4 x2"; 30 GPU-hours a week, 12 h per session
+  dataset: enguru-lite-job      # private Kaggle dataset that carries the job (a new version per run)
+  kernel: enguru-lite-worker    # private Kaggle notebook that runs it
+  vllm_version: "0.35.0"        # the version EnGuru's Kaggle runs used
+  max_minutes: 600              # stop and save after this long (Kaggle ends a session at 12 h)
+  models:                       # best first; the worker starts the first that fits and answers a test request
+    - {name: Qwen/Qwen3-30B-A3B-GPTQ-Int4, min_gpu_mib: 28000, max_model_len: 32768, concurrency: 6}   # proven on T4 x2
+    - {name: Qwen/Qwen3-32B-AWQ, min_gpu_mib: 28000, max_model_len: 16384, concurrency: 2}
+    - {name: Qwen/Qwen3-14B-AWQ, min_gpu_mib: 14000, max_model_len: 32768, concurrency: 4}
+
+scientist:                      # ./enguru scientist: a Claude Code agent team turns a finished run into a PI brief
+  model: opus                   # the conductor; each agent's own model is set in .claude/agents/*.md
+  max_minutes: 120              # stop the team after this long (finished files are kept; run again to resume)
+  claude_bin: ""                # path to the claude command; empty = find it (PATH, ~/.local/bin, /opt/homebrew/bin)

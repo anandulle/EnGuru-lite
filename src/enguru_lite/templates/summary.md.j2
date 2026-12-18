@@ -1,0 +1,63 @@
+{% set f = hyp.final %}
+# {{ topic.topic }}
+
+EnGuru-lite · Generated {{ date }} · model {{ model }}
+{% if topic.context %}
+**Goal and context:** {{ topic.context }}
+{% endif %}
+
+**Pathway:** Literature ({{ counts.read }} papers, {{ lit.themes|length }} themes) → Data ({{ data.n_datasets }} datasets) → Results so far → Gaps ({{ gaps|length }}) → Hypothesis ({{ f.total }}/20, {{ f.novelty.verdict }})
+
+## Hypothesis
+
+**{{ f.statement }}**
+
+- **Why:** {{ f.rationale|tr }}
+- **Test:** {{ f.method|tr }}
+- **Data:** {{ f.data|tr }}
+- **Expected:** {{ f.expected|tr }}
+- **Rejected if:** {{ f.falsified_if }}
+- **Is it new?** {{ f.novelty.verdict }}: {{ f.novelty.why }} (PubMed "{{ f.novelty.query }}": {{ f.novelty.count }} hits)
+- **Reviewer score:** {{ f.total }}/20 (novelty {{ f.scores.novelty }}, feasibility {{ f.scores.feasibility }}, impact {{ f.scores.impact }}, testability {{ f.scores.testability }})
+{% if f.next_steps %}
+- **First steps:**
+{% for s in f.next_steps %}
+  {{ loop.index }}. {{ s|tr }}
+{% endfor %}
+{% endif %}
+
+## 1. Literature
+
+{{ lit.overview }}
+
+{% for t in lit.themes %}
+- **{{ t.name }}** ({{ t.papers|length }} paper{{ 's' if t.papers|length != 1 }}): {{ t.summary }}
+{% endfor %}
+
+## 2. Data
+
+{% for d in data.datasets[:8] %}
+- {{ d.name }}: {{ d.papers|length }} paper{{ 's' if d.papers|length != 1 }}{% if d.max_n %}, largest n = {{ d.max_n }}{% endif %}{% if d.public %}, public{% endif %}
+
+{% endfor %}
+
+## 3. Results so far
+
+{% for m in results.metrics %}
+- {{ m.metric }}: {{ m.n }} result{{ 's' if m.n != 1 }}, median {{ m.median }} (range {{ m.low }}–{{ m.high }})
+{% endfor %}
+{% if topic.my_results %}
+- Your results: {{ topic.my_results }}
+{% endif %}
+
+## 4. Gaps
+
+{% for g in gaps %}
+- **{{ g.id }} {{ g.title }}** ({{ g.kind }}): {{ g.missing|tr }} {{ g.why }}
+{% endfor %}
+
+## References
+
+{% for r in refs %}
+{{ loop.index }}. {{ r.authors }}. {{ r.title }}. {{ r.published }} PMID {{ r.pmid }}. https://pubmed.ncbi.nlm.nih.gov/{{ r.pmid }}/
+{% endfor %}

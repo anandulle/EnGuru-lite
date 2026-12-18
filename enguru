@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# EnGuru-lite: topic in, hypothesis out.  ./enguru help
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077                                   # every file this creates (runs, logs, .env) is readable only by you
+
+PY=.venv/bin/python
+export PYTHONPATH="$PWD/src" PYTHONDONTWRITEBYTECODE=1
+
+say()  { printf '\033[1m%s\033[0m\n' "$*"; }
+fail() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+need_setup() { [ -x "$PY" ] || fail "Run ./enguru setup first."; }
+app()  { need_setup; "$PY" -m enguru_lite "$@"; }
+
+find_python() {
+  for p in python3.13 python3.12 python3.11 python3; do
+    if command -v "$p" >/dev/null && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+      command -v "$p"; return; fi
+  done
+  fail "Python 3.11 or newer is needed (https://www.python.org/downloads/)."
+}
+
+install_locked() {   # $1 = lock file. Exact versions, verified by hash: a tampered package will not install.
+  if command -v uv >/dev/null; then uv pip install --quiet --python "$PY" --require-hashes -r "$1"
+  else "$PY" -m pip install --quiet --disable-pip-version-check --require-hashes -r "$1"; fi
+}
+
+setup() {
+  if [ ! -x "$PY" ]; then
+    say "Creating the Python environment (.venv)"
+    if command -v uv >/dev/null; then uv venv --quiet --python "$(find_python)" .venv
+    else "$(find_python)" -m venv .venv; fi
+  fi
+  say "Installing pinned, hash-checked packages"
+  install_locked requirements.lock
+  if [ ! -f .env ]; then cp .env.example .env; say "Created .env (your secrets file, private to you)"; fi
+  chmod 600 .env
+  mkdir -p runs topics && chmod 700 runs
+  read -r provider model < <("$PY" -c 'from enguru_lite.config import load_settings as s; c=s()["llm"]; print(c["provider"], c["model"])')
+  if [ "$provider" = ollama ]; then
+    if ! command -v ollama >/dev/null; then
+      say "Install Ollama from https://ollama.com/download, then run: ollama pull $model"
+    elif ! ollama list 2>/dev/null | awk 'NR>1{print $1}' | grep -qx "$model"; then
+      say "Downloading the model $model (once, a few GB)"; ollama pull "$model"
+    fi
+  fi
+  say "Ready. Next:  ./enguru check topics/example.yaml"
+}
+
+kaggle_ready() {   # the pinned Kaggle client, and a one-time browser login
+  need_setup
+  "$PY" -c 'import kaggle' 2>/dev/null || { say "Installing the Kaggle client (once, pinned)"; install_locked requirements-kaggle.lock; }
+  if [ ! -f "$HOME/.kaggle/credentials.json" ] && [ ! -f "$HOME/.kaggle/kaggle.json" ] && [ ! -f "$HOME/.kaggle/access_token" ]; then
+    say "Log in to Kaggle once: a browser window opens; sign in and allow access."
+    .venv/bin/kaggle auth login
+  fi
+}
+
+kaggle_cmd() {
+  [ $# -ge 1 ] || fail "Usage: ./enguru kaggle topics/<topic>.yaml [--quick]"
+  kaggle_ready
+  if command -v caffeinate >/dev/null; then exec caffeinate -i "$PY" -m enguru_lite kaggle "$@"; else app kaggle "$@"; fi
+}
+
+background() {
+  need_setup
+  [ $# -ge 1 ] || fail "Usage: ./enguru bg topics/<topic>.yaml [--quick]"
+  mkdir -p runs; log="runs/bg-$(basename "${1%.yaml}")-$(date +%Y%m%d-%H%M%S).log"
+  if command -v caffeinate >/dev/null; then keep=(caffeinate -is); else keep=(); fi   # macOS: no sleep while it runs
+  nohup ${keep[@]+"${keep[@]}"} "$PY" -m enguru_lite run "$@" >"$log" 2>&1 &
+  echo $! > runs/.bg.pid
+  say "Running in the background (pid $!). You can close this terminal."
+  echo "  follow it:  ./enguru log      stop it:  ./enguru stop"
+}
+
+case "${1:-help}" in
+  setup)  setup ;;
+  check)  shift; app check "$@" ;;
+  run)    shift; if command -v caffeinate >/dev/null; then need_setup; exec caffeinate -is "$PY" -m enguru_lite run "$@"; else app run "$@"; fi ;;
+  bg)     shift; background "$@" ;;
+  kaggle) shift; kaggle_cmd "$@" ;;
+  log)    f=$(ls -t runs/bg-*.log 2>/dev/null | head -1); [ -n "$f" ] || fail "No background run yet."; echo "($f)"; tail -n 40 -f "$f" ;;
+  stop)   [ -f runs/.bg.pid ] && kill "$(cat runs/.bg.pid)" 2>/dev/null && rm runs/.bg.pid && say "Stopped. './enguru bg <topic>' resumes it." || say "No background run." ;;
+  new)    shift; app new "$@" ;;
+  render) shift; app render "$@" ;;
+  scientist) shift; need_setup; if command -v caffeinate >/dev/null; then exec caffeinate -is "$PY" -m enguru_lite scientist "$@"; else app scientist "$@"; fi ;;
+  full)   shift; [ $# -ge 1 ] || fail "Usage: ./enguru full topics/<topic>.yaml [--local] [--quick]"
+          case " $* " in *" --local "*) need_setup ;; *) kaggle_ready ;; esac
+          if command -v caffeinate >/dev/null; then exec caffeinate -is "$PY" -m enguru_lite full "$@"; else app full "$@"; fi ;;
+  verify) shift; app verify "$@" ;;
+  brief)  shift; app brief "$@" ;;
+  pubmed) shift; app pubmed "$@" ;;
+  test)   need_setup; install_locked requirements-dev.lock; "$PY" -m pytest -q ;;
+  audit)  command -v uvx >/dev/null || fail "Needs uv (https://docs.astral.sh/uv/)."; uvx pip-audit --require-hashes -r requirements.lock ;;
+  help|-h|--help)
+    cat <<'EOF'
+EnGuru-lite: a research topic in, a tested hypothesis out (literature -> data -> results -> gaps -> hypothesis).
+
+  ./enguru setup                     once: Python environment, pinned packages, .env, the local model
+  ./enguru new my_topic              create topics/my_topic.yaml from the template
+  ./enguru check topics/X.yaml       check the topic file, the model and PubMed (10 seconds)
+  ./enguru run topics/X.yaml         run everything, unattended; ends with runs/<topic>-<date>/summary.html
+  ./enguru run topics/X.yaml --quick a small, fast trial run (60 abstracts, 15 read)
+  ./enguru bg topics/X.yaml          the same in the background (close the terminal if you like)
+  ./enguru kaggle topics/X.yaml      the same with a large model (Qwen3-30B) on Kaggle's free GPUs; results come back here
+  ./enguru log | stop                follow or stop the background run
+  ./enguru render runs/<folder>      redraw a finished run's page (no model calls)
+
+The scientist team (Claude Code agents; needs the 'claude' command, logged in):
+  ./enguru scientist runs/<folder>   datasets & licences, beyond-the-topic scan, competing hypotheses, critic -> PI brief
+  ./enguru full topics/X.yaml        Kaggle first pass, then the scientist team, in one go (--local: first pass here)
+  ./enguru verify runs/<folder>      the checks the team must pass (every PMID resolved, licence rules)
+  ./enguru brief runs/<folder>       redraw runs/<folder>/scientist/brief.html (no model calls)
+  ./enguru pubmed search "query" [--since 2024] | show PMID ...   the team's PubMed tool, for you too
+  ./enguru test | audit              run the tests | check the pinned packages for known vulnerabilities
+
+Run options: --out DIR (where to write), --redo STEP (search|screen|read|literature|data|results|gaps|hypothesis)
+A stopped run resumes: run the same command again.
+EOF
+    ;;
+  *) fail "Unknown command '$1'. See: ./enguru help" ;;
+esac

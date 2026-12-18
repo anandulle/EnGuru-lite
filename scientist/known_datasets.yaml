@@ -1,0 +1,58 @@
+# Licence terms already checked by hand, re-used by the data-curator agent (it re-checks them on the web when it can).
+# Add a row whenever you confirm terms on a provider's page. Fields match scientist/datasets.json rows.
+# Source of the rows below: the coad-survival project notes (kaggle_extraction/dataset_card.md and its skill notes).
+
+- name: SurGen
+  kind: dataset
+  modality: H&E whole-slide images (40x, CZI) with clinical data, KRAS/NRAS/BRAF and MMR status
+  access: open
+  licence: CC BY 4.0
+  licence_url: https://www.ebi.ac.uk/biostudies/studies/S-BIAD1285
+  checked_on: "2026-12"
+  commercial: "yes"
+  share_derived: "yes"
+  note: EMBL-EBI BioImage Archive S-BIAD1285; the SR386 subset carries survival data
+
+- name: CPTAC-COAD (NCI Imaging Data Commons)
+  kind: dataset
+  modality: H&E whole-slide images (DICOM-WSI) with CPTAC proteogenomic and clinical data
+  access: open
+  licence: CC BY 3.0 (IDC v18) / CC BY 4.0 (IDC v25)
+  licence_url: https://portal.imaging.datacommons.cancer.gov/
+  checked_on: "2026-12"
+  commercial: "yes"
+  share_derived: "yes"
+  note: IDC collection cptac_coad; the licence differs by IDC release, so cite the release you use
+
+- name: H-optimus-0
+  kind: model
+  modality: pathology foundation model (ViT-g/14), H&E tile embeddings
+  access: registration
+  licence: Apache-2.0
+  licence_url: https://huggingface.co/bioptimus/H-optimus-0
+  checked_on: "2026-12"
+  commercial: "yes"
+  share_derived: "yes"
+  note: gated on Hugging Face (accept the terms; approval is automatic)
+
+- name: Trident
+  kind: tool
+  modality: whole-slide image processing (tissue segmentation, patching, feature extraction)
+  access: open
+  licence: CC BY-NC-ND 4.0
+  licence_url: https://github.com/mahmoodlab/TRIDENT
+  checked_on: "2026-12"
+  commercial: "no"
+  share_derived: "no"
+  note: use as a tool only; do not redistribute modified code
+
+- name: TRACE embeddings
+  kind: dataset
+  modality: precomputed slide embeddings
+  access: open
+  licence: No licence stated (all rights reserved)
+  licence_url: ""
+  checked_on: "2026-12"
+  commercial: "no"
+  share_derived: "no"
+  note: the dataset card's LICENSE file is empty; the paper itself is CC BY 4.0. Ask the authors before reuse.
