@@ -68,7 +68,8 @@ The same steps one at a time:
 ```
 
 **No laptop?** The first pass can also run from a button on GitHub: Kaggle's GPUs do the work and the result is
-emailed to you. Your questions stay in a GitHub secret, never in the public logs. Setup: [deploy/CLOUD.md](deploy/CLOUD.md).
+emailed to you. Your questions stay in a GitHub secret, never in the public logs. Start it from your phone or
+any browser with **[Research Runner](https://anandulle.github.io/research-runner/)**. Setup: [deploy/CLOUD.md](deploy/CLOUD.md).
 
 Runs are unattended and resumable. If one stops (sleep, network, Ctrl-C, time limit), run the same command again and
 it carries on from the last finished step or agent.

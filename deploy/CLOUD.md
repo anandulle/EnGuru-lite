@@ -53,7 +53,11 @@ Pick topic names that do not give your idea away (`colon_survival` is fine).
 
 ## Run it
 
-GitHub → Actions → **first-pass** → Run workflow → type the topic name → Run. Or from any terminal:
+**From your phone or any browser:** [Research Runner](https://anandulle.github.io/research-runner/) → type the
+topic name → *Run first pass*. It also lists recent runs. (Connect it once per device with a fine-grained GitHub
+token: only these repositories, permission *Actions: Read and write*.)
+
+Or GitHub → Actions → **first-pass** → Run workflow → type the topic name → Run. Or from any terminal:
 
 ```bash
 gh workflow run first-pass.yml --repo <you>/EnGuru-lite -f topic=colon_survival
