@@ -26,6 +26,9 @@ def env(markdown: bool = False) -> Environment:
     e = Environment(loader=FileSystemLoader(PACKAGE / "templates"), trim_blocks=True, lstrip_blocks=True,
                     autoescape=select_autoescape(enabled_extensions=("html.j2",), default=False),
                     finalize=(lambda v: v.replace("<", "&lt;") if isinstance(v, str) else v) if markdown else None)
+    # A dataset's own name has a capital letter or a digit (TCGA-READ, PETACC-8, Norway validation cohort);
+    # an all-lowercase phrase ("colorectal cancer patients") only describes a group of patients.
+    e.tests["named"] = lambda d: bool(re.search(r"[A-Z0-9]", re.sub(r"\(.*?\)", "", str((d or {}).get("name", "")))))
     e.filters["num"] = lambda v: "" if v is None else (f"{v:,}" if isinstance(v, int) else f"{v:g}")
     return e
 

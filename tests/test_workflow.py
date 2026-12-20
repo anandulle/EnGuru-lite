@@ -150,3 +150,13 @@ def test_template_labels_left_empty_are_dropped(tmp_path):
     text = "Data I can use: TCGA-COAD\nCompute and time:\nMy hunch:\nAims:\n  - beat TNM\n- second\nOut of scope:\n"
     assert _filled(text) == "Data I can use: TCGA-COAD\nAims:\n  - beat TNM\n- second"
     assert _filled(None) == ""
+
+
+def test_data_section_separates_downloads_requests_and_unnamed_groups():
+    from enguru_lite.pages import env
+    from enguru_lite.steps.evidence_tables import _type_key
+    assert _type_key("clinical") == _type_key("clinical data")
+    assert _type_key("H&E whole-slide images") == _type_key("histopathology") == _type_key("pathological images")
+    named = env().tests["named"]
+    assert named({"name": "TCGA-READ"}) and named({"name": "PETACC-8"}) and named({"name": "Norway validation cohort"})
+    assert not named({"name": "colorectal cancer patients"}) and not named({"name": "colorectal cancer (CRC) patients"})

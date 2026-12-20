@@ -11,7 +11,7 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0d0e11;--card:#17181c;--fg:#ececf1;--muted:#9a9ba5;--line:#2a2b31;--accent:#6b9bff;--soft:#1a2340;--good:#4ade80;--warn:#fbbf24}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:920px;margin:0 auto;padding:32px 20px 80px}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
-h1{font-size:25px;line-height:1.3;margin:6px 0 6px}h2{font-size:19px;margin:0 0 10px;display:flex;gap:10px;align-items:center}
+h1{font-size:25px;line-height:1.3;margin:6px 0 6px}h3{font-size:15.5px;margin:18px 0 6px}h2{font-size:19px;margin:0 0 10px;display:flex;gap:10px;align-items:center}
 .k{color:var(--muted);font-size:13px}.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--accent)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0}
 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;flex:none}
@@ -91,14 +91,29 @@ td.r .pop{right:-8px;left:auto}
 
 <section class="card" id="data">
   <h2><span class="n">2</span>Data</h2>
-  {% if data.datasets %}
-  <table><tr><th>Dataset or cohort (as named in the abstracts)</th><th class="r">Papers</th><th class="r">Largest n</th><th>Known repository</th></tr>
-  {% for d in data.datasets[:10] %}<tr><td>{{ d.name }}<div class="k">{{ plist(d.papers, 3) }}</div></td><td class="r">{{ d.papers|length }}</td>
-    <td class="r">{% if d.max_n %}{% if d.max_n_paper %}<span class="num" tabindex="0">{{ d.max_n|num }}<span class="pop" role="tooltip"><span class="who">{{ p(d.max_n_paper) }}</span>This size is stated in the paper's abstract (checked by code).</span></span>{% else %}{{ d.max_n|num }}{% endif %}{% endif %}</td>
-    <td>{{ "yes" if d.public else "" }}</td></tr>{% endfor %}
+  <p class="k">The datasets and patient cohorts used in the papers read: data you could reuse, and the results yours
+    will be compared with. Sizes are the largest stated in an abstract (hover for the source).</p>
+  {% macro rows(items) %}
+  <table><colgroup><col style="width:32%"><col><col style="width:16%"></colgroup>
+  <tr><th>Dataset or cohort</th><th>Used in</th><th class="r">Largest cohort</th></tr>
+  {% for d in items %}<tr><td><b>{{ d.name }}</b></td>
+    <td>{{ d.papers|length }} paper{{ "s" if d.papers|length != 1 }}<div class="k">{{ plist(d.papers, 3) }}</div></td>
+    <td class="r">{% if d.max_n %}{% if d.max_n_paper %}<span class="num" tabindex="0">{{ d.max_n|num }}<span class="pop" role="tooltip"><span class="who">{{ p(d.max_n_paper) }}</span>This size is stated in the paper's abstract (checked by code).</span></span>{% else %}{{ d.max_n|num }}{% endif %}{% else %}<span class="k">not stated</span>{% endif %}</td></tr>{% endfor %}
   </table>
-  <p class="k">Access routes and licence terms are not in abstracts: the scientist brief (<code>./enguru scientist</code>) checks them on each provider's page.</p>{% else %}<p class="k">The abstracts name no datasets.</p>{% endif %}
-  {% if data.data_types %}<p><b>Data types:</b> {% for t in data.data_types %}{{ t.name }} <span class="k">({{ t.papers }})</span>{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
+  {% endmacro %}
+  {% set named = data.datasets|select("named")|list %}
+  {% set open_sets = named|selectattr("public")|list %}
+  {% set other_sets = named|rejectattr("public")|list %}
+  {% set unnamed = data.datasets|reject("named")|list %}
+  {% if open_sets %}<h3>Public datasets you can download</h3>{{ rows(open_sets) }}{% endif %}
+  {% if other_sets %}<h3>Cohorts you would have to request</h3>
+  <p class="k">Trial, hospital or national cohorts: access is usually through the authors or the trial group.</p>{{ rows(other_sets) }}{% endif %}
+  {% if unnamed %}<p class="k">Also described without a dataset name: {% for d in unnamed %}{{ d.name }} ({{ d.papers|length }} paper{{ "s" if d.papers|length != 1 }}{% if d.max_n %}, up to {{ d.max_n|num }}{% endif %}){{ "; " if not loop.last }}{% endfor %}.</p>{% endif %}
+  {% if not data.datasets %}<p class="k">The abstracts name no datasets.</p>{% endif %}
+  {% if data.data_types %}<p><b>Kinds of data in these papers</b> <span class="k">(number of papers)</span>:
+    {% for t in data.data_types %}{{ t.name }} <span class="k">({{ t.papers }})</span>{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
+  <p class="k">Whether and how you may use each dataset (access route, licence) is not in abstracts: the scientist
+    team (<code>./enguru scientist</code>) checks it on each provider's own page.</p>
 </section>
 
 <section class="card" id="results">

@@ -56,6 +56,16 @@ def _key(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", name.lower())
 
 
+_SAME_KIND = {k: "hewsi" for k in ("hewholeslideimages", "hewsi", "hewsis", "heslides", "hestainedslides", "histopathology",
+              "histopathologyimages", "histopathologicalimages", "pathologicalimages", "pathologyimages",
+              "wholeslideimages", "wsi", "wsis", "digitalpathology")}
+
+
+def _type_key(name: str) -> str:
+    key = re.sub(r"(data|profiles?)$", "", _key(name)) or _key(name)
+    return _SAME_KIND.get(key, key)
+
+
 def data_table(cards: dict, limit: int = 12) -> dict:
     sets: dict[str, dict] = {}
     for pid, c in cards.items():
@@ -74,7 +84,7 @@ def data_table(cards: dict, limit: int = 12) -> dict:
     types: dict[str, int] = defaultdict(int)
     names: dict[str, str] = {}
     for c in cards.values():
-        for t in {_key(t): t for t in c["data_types"]}.items():
+        for t in {_type_key(t): t for t in c["data_types"]}.items():
             types[t[0]] += 1
             names.setdefault(t[0], t[1])
     sizes = [r["max_n"] for r in rows if r["max_n"]]
