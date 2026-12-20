@@ -75,8 +75,8 @@ class Kaggle:
         if getattr(res, "error", ""):
             raise RuntimeError(f"Kaggle refused the upload: {res.error}")
 
-    def push(self, folder: Path, accelerator: str) -> None:
-        res = self.api.kernels_push(str(folder), acc=accelerator)
+    def push(self, folder: Path, accelerator: str, timeout_s: int | None = None) -> None:
+        res = self.api.kernels_push(str(folder), timeout=str(timeout_s) if timeout_s else None, acc=accelerator)
         if getattr(res, "error", "") or getattr(res, "invalid_dataset_sources", None):
             raise RuntimeError(f"Kaggle refused to start the notebook: {getattr(res, 'error', '') or res.invalid_dataset_sources}")
 
@@ -87,6 +87,10 @@ class Kaggle:
     def logs(self, kernel: str):
         for event in self.api.kernels_logs_stream(kernel):
             yield event.get("data", "") if isinstance(event, dict) else str(event)
+
+    @staticmethod
+    def not_found(exc: Exception) -> bool:
+        return getattr(getattr(exc, "response", None), "status_code", None) == 404
 
     def download(self, kernel: str, folder: Path) -> None:
         token = None
@@ -149,14 +153,17 @@ def saved_downloads(api, cfg: dict) -> list[str]:
     return found
 
 
-def _follow(api, kernel: str, poll: float = 30, quiet: bool = False) -> tuple[str, str]:
+def _follow(api, kernel: str, poll: float = 30, quiet: bool = False, deadline_minutes: float | None = None) -> tuple[str, str]:
     """Print the worker's progress lines until Kaggle says the session ended. quiet: print only the state, never
     the log (in a public CI log, progress lines would show the question and the search terms)."""
     seen: set[str] = set()
     stop = threading.Event()
     if quiet:
         last = ""
+        end = time.monotonic() + deadline_minutes * 60 if deadline_minutes else None
         while True:
+            if end and time.monotonic() > end:
+                raise RuntimeError(f"the Kaggle run did not finish within {deadline_minutes:.0f} min")
             try:
                 state, message = api.state(kernel)
             except Exception:  # noqa: BLE001 - transient
@@ -202,11 +209,18 @@ def _follow(api, kernel: str, poll: float = 30, quiet: bool = False) -> tuple[st
         stop.set()
 
 
-def collect(api, kernel: str, stage: Path, run_dir: Path) -> dict:
+def collect(api, kernel: str, stage: Path, run_dir: Path, token: str = "", attempts: int = 4) -> dict:
     out = stage / "output"
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
-    api.download(kernel, out)
+    for i in range(attempts):                              # a finished run must not be lost to a network hiccup
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        try:
+            api.download(kernel, out)
+            break
+        except Exception:  # noqa: BLE001
+            if i + 1 == attempts:
+                raise
+            time.sleep(20 * (i + 1))
     result = next(iter(sorted(out.rglob("result.zip"))), None)
     if result is None:
         return {"status": "failed", "error": f"the session left no result.zip (see {out})"}
@@ -217,6 +231,16 @@ def collect(api, kernel: str, stage: Path, run_dir: Path) -> dict:
             if member.startswith("/") or ".." in Path(member).parts:
                 raise RuntimeError(f"unsafe path in result.zip: {member}")
         z.extractall(got)
+    if token:                                              # another run on the same notebook must not count as ours
+        try:
+            mine = json.loads((got / "job.json").read_text()).get("token") == token
+        except (OSError, ValueError):
+            mine = False
+        if not mine:
+            st = {"status": "failed", "error": "Kaggle returned another run's result (the notebook was shared); "
+                                               "start this one again"}
+            (got / "status.json").write_text(json.dumps(st))       # not the other run's status
+            return st
     if (got / "run").is_dir():
         run_dir.mkdir(parents=True, exist_ok=True)
         shutil.copytree(got / "run", run_dir, dirs_exist_ok=True)
@@ -234,18 +258,22 @@ def run(topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, api=None, 
     url = f"https://www.kaggle.com/code/{kernel_ref}"
     left = api.quota_left()
     print(f"Kaggle: logged in{'' if left is None else f', {left:.1f} GPU hours left this week'}")
-    def busy_state() -> str:
-        try:
-            return api.state(kernel_ref)[0]
-        except Exception:  # noqa: BLE001 - the notebook does not exist yet
-            return ""
+    def busy_state(previous: str = "") -> str:
+        for i in range(3):
+            try:
+                return api.state(kernel_ref)[0]
+            except Exception as exc:  # noqa: BLE001
+                if getattr(api, "not_found", lambda e: True)(exc):
+                    return ""                              # the notebook does not exist yet
+                time.sleep(10 * (i + 1))
+        return previous or "unknown"
     busy = busy_state()
     if busy in ("queued", "running") and wait_minutes > 0:      # unattended: wait for the run before this one
         print(f"The Kaggle notebook is busy with an earlier run; waiting (up to {wait_minutes} min) ...", flush=True)
         deadline = time.monotonic() + wait_minutes * 60
-        while busy in ("queued", "running") and time.monotonic() < deadline:
+        while busy in ("queued", "running", "unknown") and time.monotonic() < deadline:
             time.sleep(60)
-            busy = busy_state()
+            busy = busy_state(busy)
         if busy in ("queued", "running"):
             raise RuntimeError(f"the Kaggle notebook was still busy with an earlier run after {wait_minutes} min; "
                                "start this one again when that run has finished")
@@ -268,10 +296,17 @@ def run(topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, api=None, 
         if time.monotonic() - t0 > 900:
             raise RuntimeError("Kaggle did not process the upload within 15 minutes; run the same command again")
         time.sleep(10)
-    api.push(kernel, k["accelerator"])
+    if wait_minutes and busy_state() in ("queued", "running"):   # someone started it while we uploaded
+        raise RuntimeError("the Kaggle notebook was taken by another run while this one was uploading; start it again")
+    api.push(kernel, k["accelerator"], int(k["max_minutes"]) * 60 + 600)
     print(f"Started on Kaggle GPU T4 x2: {url}\n(about 25 min to install vLLM and load the model, then the steps)", flush=True)
-    final, message = _follow(api, kernel_ref, quiet=quiet)
-    st = collect(api, kernel_ref, stage, run_dir)
+    final, message = _follow(api, kernel_ref, quiet=quiet,
+                             deadline_minutes=float(k["max_minutes"]) + 40 if quiet else None)   # + queue and slack
+    st = collect(api, kernel_ref, stage, run_dir, token)
+    if not (stage / "result" / "status.json").is_file():   # the results page needs the reason
+        (stage / "result").mkdir(parents=True, exist_ok=True)
+        (stage / "result" / "status.json").write_text(json.dumps(
+            {**st, "error": st.get("error") or message or f"Kaggle ended the run ({final})"}))
     if st.get("status") != "done":
         print(f"The Kaggle run ended: {st.get('status')}" + ("" if quiet else f": {st.get('error') or message}"))
         print(f"Details: {stage}/result (vllm.log.txt, status.json) and {url}")

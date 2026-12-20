@@ -46,7 +46,7 @@ def test_pack_refuses_the_untouched_template_and_secrets(tmp_path):
 
 def test_unknown_or_unsafe_topic_names_are_refused(tmp_path):
     text = cloud.pack_topics([str(_topic_file(tmp_path))])
-    with pytest.raises(ConfigError, match="it has: colon"):
+    with pytest.raises(ConfigError, match="no topic 'nope'"):
         cloud.topic_from_secret("nope", text, tmp_path / "c")
     for bad in ("../etc", "a b", "", "-x"):
         with pytest.raises(ConfigError):
@@ -270,32 +270,53 @@ def test_results_are_pushed_and_two_writers_do_not_clash(tmp_path, monkeypatch):
     assert _files_in(bare, "scribe")
 
 
-def test_saved_result_means_a_short_notice_with_nothing_private(tmp_path, monkeypatch):
+def test_a_saved_result_sends_no_email_here_and_a_failed_save_emails_it_all(tmp_path, monkeypatch):
+    """research-results' publisher sends the notification (link + code); this command emails only as a fallback."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ENGURU_TOPICS", cloud.pack_topics([str(_topic_file(tmp_path))]))
     for k, v in (("ENGURU_EMAIL_FROM", "me@gmail.com"), ("ENGURU_EMAIL_TO", "me@gmail.com"), ("SMTP_PASSWORD", "x"),
-                 ("RESULTS_DEPLOY_KEY", "-----BEGIN KEY-----")):
+                 ("RESULTS_DEPLOY_KEY", "-----BEGIN KEY-----"), ("GITHUB_RUN_ID", "4242")):
         monkeypatch.setenv(k, v)
+
     def fake_run(*a, **k):
         if not (tmp_path / "runs").exists():
             _finished(tmp_path, {"status": "done"})
         return 0
     monkeypatch.setattr(kaggle, "run", fake_run)
     pushed, sent = [], []
-    monkeypatch.setattr(cloud, "save_result", lambda folder, where, key, msg: pushed.append(where))
+    monkeypatch.setattr(cloud, "save_result", lambda folder, where, key, msg: pushed.append(
+        (where, json.loads((folder / "meta.json").read_text())["run_id"])))
     monkeypatch.setattr(cloud, "send", lambda msg, *a: sent.append(msg))
     assert cloud.cloud(argparse.Namespace(name="colon", quick=False)) == 0
-    assert len(pushed) == 1 and pushed[0].startswith("enguru/colon-") and pushed[0].endswith("-kaggle")
-    body = sent[0].get_body(("plain",)).get_content()
-    assert "research-runner" in body and "Best hypothesis" not in body and not list(sent[0].iter_attachments())
+    assert len(pushed) == 1 and pushed[0][0].startswith("enguru/colon-") and pushed[0][1] == "4242"
+    assert sent == []
 
     def broken(*a):
         raise RuntimeError("network")
-    monkeypatch.setattr(cloud, "save_result", broken)          # saving fails: the full result is emailed instead
-    sent.clear()
+    monkeypatch.setattr(cloud, "save_result", broken)
     assert cloud.cloud(argparse.Namespace(name="colon", quick=False)) == 0
     assert "Best hypothesis" in sent[0].get_body(("plain",)).get_content()
 
+
+def test_a_bad_question_is_saved_as_a_failure_not_lost(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ENGURU_TOPICS", json.dumps({"plan-1": {"topic": "too short"}}))
+    for k, v in (("ENGURU_EMAIL_FROM", "me@gmail.com"), ("ENGURU_EMAIL_TO", "me@gmail.com"), ("SMTP_PASSWORD", "x"),
+                 ("RESULTS_REPO_URL", "x")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(kaggle, "run", lambda *a, **k: pytest.fail("must not reach Kaggle"))
+    saved = []
+    monkeypatch.setattr(cloud, "save_result", lambda folder, where, key, msg: saved.append(
+        json.loads((folder / "meta.json").read_text())))
+    assert cloud.cloud(argparse.Namespace(name="plan-1", quick=False)) == 1
+    assert saved[0]["status"] == "failed" and "10-2000 characters" in saved[0]["error"]
+
+
+def test_a_wrong_topic_name_never_lists_the_private_ones():
+    text = cloud.pack_topics.__globals__["yaml"].safe_dump({"secret_idea_a": {"topic": "x" * 20}, "secret_idea_b": {"topic": "y" * 20}})
+    with pytest.raises(ConfigError) as err:
+        cloud.topic_from_secret("typo", text, Path("unused"))
+    assert "secret_idea" not in str(err.value)
 
 def test_results_can_be_saved_with_a_token_url_instead_of_the_deploy_key(tmp_path, monkeypatch):
     """The private Research Planner workflow saves with its own GITHUB_TOKEN (an https URL), no deploy key."""
@@ -348,3 +369,24 @@ def test_saved_plan_carries_the_numbers_for_its_card(tmp_path):
     assert meta["highlights"] == {"papers_read": 80, "themes": 4, "datasets": 71, "public_datasets": 2, "gaps": 5,
                                   "top_metric": {"metric": "AUC", "median": 0.804, "n": 41},
                                   "hypothesis": "If we fuse H&E and clinical data, C-index rises.", "score": 17}
+
+
+def test_collect_refuses_another_runs_result_and_retries_a_failed_download(tmp_path, monkeypatch):
+    monkeypatch.setattr(kaggle.time, "sleep", lambda s: None)
+    blob = tmp_path / "r.zip"
+    with zipfile.ZipFile(blob, "w") as z:
+        z.writestr("status.json", json.dumps({"status": "done"}))
+        z.writestr("job.json", json.dumps({"token": "theirs"}))
+        z.writestr("run/summary.html", "<html>theirs</html>")
+    tries = []
+
+    class Api:
+        def download(self, kernel, folder):
+            tries.append(1)
+            if len(tries) < 3:
+                raise ConnectionError("blip")
+            (folder / "result.zip").write_bytes(blob.read_bytes())
+    st = kaggle.collect(Api(), "k", tmp_path / "stage", tmp_path / "run", token="mine")  # noqa: S106
+    assert len(tries) == 3 and st["status"] == "failed" and "another run" in st["error"]
+    assert json.loads((tmp_path / "stage" / "result" / "status.json").read_text())["status"] == "failed"
+    assert not (tmp_path / "run" / "summary.html").exists()

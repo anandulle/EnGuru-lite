@@ -9,8 +9,9 @@ Your questions are private but the repository and its Actions logs are public, s
   - everything else (the summary, the run folder, any error and the model server's log) goes only to your email.
 
 Results: saved to the PRIVATE repository anandulle/research-results (enguru/<run>/: summary.html, summary.md,
-run.zip, meta.json) with the write-only deploy key RESULTS_DEPLOY_KEY; Research Runner shows them. The email is
-then only a short notice. If saving fails (or there is no key), the full result is emailed instead.
+run.zip, meta.json) with the deploy key RESULTS_DEPLOY_KEY (or $RESULTS_REPO_URL). Its publisher then locks the
+page with a one-time code, puts it on the site and emails you the link and code. If saving fails (or there is no
+key), the full result is emailed from here instead, so it is never lost.
 
 Email: Gmail, from ENGURU_EMAIL_FROM to ENGURU_EMAIL_TO with the app password SMTP_PASSWORD (465, then 587).
 """
@@ -37,10 +38,9 @@ import yaml
 from enguru_lite.config import ConfigError, _yaml, load_settings, load_topic
 
 RESULTS_REPO = "git@github.com:anandulle/research-results.git"   # or $RESULTS_REPO_URL (https with a token)
-SITE = "https://anandulle.github.io/research-runner/#results"
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 CLOUD_MAX_MINUTES = 170          # the Kaggle session's own limit
-CLOUD_WAIT_MINUTES = 120         # wait this long for an earlier run on the same Kaggle notebook (the job allows 330)
+CLOUD_WAIT_MINUTES = 60          # wait this long for an earlier run on the same Kaggle notebook (the job allows 330)
 MAX_ATTACH = 20 * 2**20          # Gmail accepts 25 MB per message
 
 
@@ -75,7 +75,8 @@ def topic_from_secret(name: str, text: str, folder: Path) -> Path:
     if not isinstance(topics, dict) or not topics:
         raise ConfigError("ENGURU_TOPICS is empty: make it with `enguru pack-topics topics/*.yaml`")
     if name not in topics:
-        raise ConfigError(f"no topic '{name}' in ENGURU_TOPICS; it has: {', '.join(sorted(map(str, topics)))}")
+        # never list the other names: in the public workflow this message lands in a public log
+        raise ConfigError(f"no topic '{name}' in ENGURU_TOPICS (check the name; `enguru pack-topics` lists them)")
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{name}.yaml"
     path.write_text(yaml.safe_dump(topics[name], sort_keys=False, allow_unicode=True), encoding="utf-8")
@@ -189,7 +190,9 @@ def highlights(run_dir: Path) -> dict:
         out["themes"] = len(load("literature").get("themes") or [])
         data = load("data")
         out["datasets"] = int(data.get("n_datasets") or len(data.get("datasets") or []))
-        out["public_datasets"] = sum(1 for d in data.get("datasets") or [] if isinstance(d, dict) and d.get("public"))
+        public = data.get("public")                  # the total; "datasets" holds only the top rows
+        out["public_datasets"] = int(public) if isinstance(public, int) and not isinstance(public, bool) else \
+            sum(1 for d in data.get("datasets") or [] if isinstance(d, dict) and d.get("public"))
         out["gaps"] = len(load("gaps").get("gaps") or [])
         metrics = load("results").get("metrics") or []
         if metrics and isinstance(metrics[0], dict):
@@ -215,6 +218,7 @@ def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, 
     except (OSError, ValueError, AttributeError):
         pass
     meta = {"project": "enguru", "topic": name, "question": question, "run": run_dir.name,
+            "run_id": os.environ.get("GITHUB_RUN_ID", ""),
             "status": "done" if ok else "failed",
             "quick": bool(quick), "model": st.get("model"), "minutes": st.get("minutes"),
             "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -264,25 +268,21 @@ def save_result(folder: Path, where: str, key: str, message: str, attempts: int 
         for i in range(attempts):                     # Scribe may push at the same moment: rebase and retry
             if git("push", "-q", "origin", "HEAD", check=False).returncode == 0:
                 return
-            git("pull", "-q", "--rebase", "origin", "HEAD", check=False)
-            time.sleep(3 * (i + 1))
+            if i + 1 < attempts:
+                time.sleep(3 * (i + 1))
+                if git("pull", "-q", "--rebase", "origin", "HEAD", check=False).returncode != 0:
+                    git("rebase", "--abort", check=False)
+                    break
         raise RuntimeError("could not push the result to research-results")
-
-
-def notice_email(name: str, ok: bool, quick: bool, sender: str, to: list[str]) -> EmailMessage:
-    """A short note: the result itself is in Research Runner (nothing about the research in the email)."""
-    msg = EmailMessage()
-    msg["From"], msg["To"] = f"EnGuru-lite <{sender}>", ", ".join(to)
-    what = "first pass ready" if ok else "first pass did not finish"
-    msg["Subject"] = f"EnGuru-lite · {name} · {what}"
-    msg.set_content(f"{'Quick trial of ' if quick else ''}{name}: {what}.\n\n"
-                    f"Open it in Research Runner → Results:\n{SITE}\n")
-    return msg
 
 
 # ---- the command ------------------------------------------------------------------------------------------
 
 def cloud(args) -> int:
+    """Run the first pass on Kaggle for one topic and save the result (or, if saving is impossible, email it).
+    Whatever happens after the email secrets are checked, a result is saved: a failure is saved with its reason."""
+    from datetime import date
+
     from enguru_lite import kaggle
     from enguru_lite.cli import _merge, _out, _topic
 
@@ -292,43 +292,47 @@ def cloud(args) -> int:
     missing = [n for n, v in (("ENGURU_EMAIL_FROM", sender), ("ENGURU_EMAIL_TO", to), ("SMTP_PASSWORD", password)) if not v]
     if missing:                                       # fail before spending GPU time on a result nobody receives
         raise ConfigError("missing GitHub secret(s): " + ", ".join(missing))
+    if not NAME.match(args.name or ""):
+        raise ConfigError("the topic name may use letters, digits, '-', '_' and '.' only")
 
-    path = topic_from_secret(args.name, os.environ.get("ENGURU_TOPICS", ""), Path("topics"))
-    args.topic, args.out = str(path), None
-    topic, topic_settings, cfg = _topic(args)
-    cfg = _merge(cfg, {"kaggle": {"max_minutes": min(CLOUD_MAX_MINUTES, cfg["kaggle"]["max_minutes"])}})
-    run_dir = _out(topic, args, kaggle=True)
     print(f"Topic: {args.name}{' (quick trial)' if args.quick else ''}", flush=True)
+    run_dir = Path("runs") / f"{args.name}-{date.today().isoformat()}{'-quick' if args.quick else ''}-kaggle"
     try:
+        path = topic_from_secret(args.name, os.environ.get("ENGURU_TOPICS", ""), Path("topics"))
+        args.topic, args.out = str(path), None
+        topic, topic_settings, cfg = _topic(args)
+        override = {"max_minutes": min(CLOUD_MAX_MINUTES, cfg["kaggle"]["max_minutes"])}
+        for key, env in (("kernel", "ENGURU_KAGGLE_KERNEL"), ("dataset", "ENGURU_KAGGLE_DATASET")):
+            if os.environ.get(env):                    # the private planner has its own notebook
+                override[key] = os.environ[env]
+        cfg = _merge(cfg, {"kaggle": override})
+        run_dir = _out(topic, args, kaggle=True)
         code = kaggle.run(topic, topic_settings, cfg, run_dir, open_page=False, quiet=True,
                           wait_minutes=CLOUD_WAIT_MINUTES)
-    except Exception as exc:  # noqa: BLE001 - still email what happened; the text stays out of the public log
-        print(f"The cloud run stopped ({type(exc).__name__}); details are in the email.", flush=True)
-        (run_dir.parent / f".kaggle-{run_dir.name}" / "result").mkdir(parents=True, exist_ok=True)
-        (run_dir.parent / f".kaggle-{run_dir.name}" / "result" / "status.json").write_text(
-            json.dumps({"status": "failed", "error": str(exc)[-2000:]}), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001 - saved with its reason; the text stays out of the public log
+        print(f"The cloud run stopped ({type(exc).__name__}); the reason is saved with the result.", flush=True)
+        result = run_dir.parent / f".kaggle-{run_dir.name}" / "result"
+        result.mkdir(parents=True, exist_ok=True)
+        (result / "status.json").write_text(json.dumps({"status": "failed", "error": str(exc)[-2000:]}), encoding="utf-8")
         code = 1
     stage = run_dir.parent / f".kaggle-{run_dir.name}"
-    if code != 0 and not _status(stage):              # stopped before Kaggle: say why on the results page
+    if code != 0 and not _status(stage):
         (stage / "result").mkdir(parents=True, exist_ok=True)
         (stage / "result" / "status.json").write_text(json.dumps(
             {"status": "failed", "error": "The run stopped before it reached Kaggle's GPUs (see the Actions log)."}),
             encoding="utf-8")
     ok = code == 0
-    saved = False
     key = os.environ.get("RESULTS_DEPLOY_KEY", "")
     if key.strip() or os.environ.get("RESULTS_REPO_URL"):
         try:
             folder = result_folder(args.name, run_dir, stage, ok, args.quick, Path("results") / run_dir.name)
             save_result(folder, f"enguru/{run_dir.name}", key, f"enguru: {args.name} ({'done' if ok else 'failed'})")
-            saved = True
-            print("Saved the result to research-results (Research Runner → Results)", flush=True)
+            print("Saved the result; research-results publishes it and emails the link", flush=True)
+            return code
         except Exception as exc:  # noqa: BLE001 - fall back to the full email, so nothing is lost
             print(f"Could not save the result ({type(exc).__name__}): emailing it in full instead", flush=True)
-    msg = notice_email(args.name, ok, args.quick, sender, to) if saved else \
-        build_email(args.name, run_dir, stage, ok, sender, to)
-    send(msg, sender, to, password)
-    print("Emailed " + ("a short notice" if saved else "the " + ("result" if ok else "failure report")), flush=True)
+    send(build_email(args.name, run_dir, stage, ok, sender, to), sender, to, password)
+    print("Emailed the " + ("result" if ok else "failure report"), flush=True)
     return code
 
 
