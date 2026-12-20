@@ -38,6 +38,34 @@ ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
 td.r .pop{right:-8px;left:auto}
 .q dl{grid-template-columns:130px 1fr}.q dd{font-size:14.5px}
 @media (max-width:720px){.path{grid-template-columns:1fr 1fr}.path a::after{display:none}dl{grid-template-columns:1fr}}
+.bl .bl-grid{display:grid;grid-template-columns:1fr 150px;gap:22px;align-items:center}
+.bl .big{font-size:19px;font-weight:650;line-height:1.45;margin:0 0 10px}
+.gauge{--v:0;width:136px;height:136px;border-radius:50%;margin:0 auto;display:grid;place-items:center;background:conic-gradient(var(--accent) calc(var(--v)*1%),var(--line) 0)}
+.gauge>div{width:108px;height:108px;border-radius:50%;background:var(--card);display:grid;place-content:center;text-align:center}
+.gauge b{font-size:30px;line-height:1}.gauge span{color:var(--muted);font-size:13px}.gauge small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.bars{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 18px;margin-top:16px}
+.bar{font-size:13px}.bar .t{display:flex;justify-content:space-between;color:var(--muted)}.bar .t b{color:var(--fg)}
+.track{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:4px}.track i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.badge{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--soft);color:var(--accent)}
+.badge.ok{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}.badge.warn{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+.funnel{display:grid;gap:7px;margin:6px 0 16px}.frow{display:grid;grid-template-columns:150px 1fr 70px;gap:12px;align-items:center;font-size:14px}
+.frow .track{height:16px;margin:0}.frow .track i{background:color-mix(in srgb,var(--accent) 75%,var(--card))}.frow b{text-align:right}
+.themes{display:grid;gap:14px;margin:8px 0}.theme .head{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.theme .track{height:10px;margin:5px 0 6px}
+.mrow{margin:14px 0 18px}.mrow .head{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.scale{position:relative;height:34px;margin:8px 0 2px}
+.scale .axis{position:absolute;left:0;right:0;top:15px;height:4px;border-radius:99px;background:var(--line)}
+.scale .band{position:absolute;top:12px;height:10px;border-radius:99px;background:color-mix(in srgb,var(--accent) 35%,transparent)}
+.scale .med,.scale .best{position:absolute;top:8px;width:18px;height:18px;margin-left:-9px;border-radius:50%;border:3px solid var(--card)}
+.scale .med{background:var(--accent)}.scale .best{background:var(--good)}
+.ticks{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.gapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.gapcard{border:1px solid var(--line);border-radius:12px;padding:12px 14px}.gapcard .gh{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
+.gapcard .gh .n{flex:none}.gapcard p{margin:4px 0}
+ol.steps{margin:0;padding-left:0;list-style:none;counter-reset:st}ol.steps li{counter-increment:st;position:relative;padding-left:32px;margin:6px 0}
+ol.steps li::before{content:counter(st);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:var(--soft);color:var(--accent);font-weight:700;font-size:12px;display:grid;place-items:center}
+@media (max-width:720px){.bl .bl-grid{grid-template-columns:1fr}.bars{grid-template-columns:1fr 1fr}.frow{grid-template-columns:110px 1fr 56px}}
 @media print{.num .pop{display:none!important}.path a::after{display:none}details{display:block}details>*{display:block}}
 </style></head><body><main>
 <div class="k">EnGuru-lite · Generated {{ date }} · model {{ model }}</div>
@@ -50,6 +78,26 @@ td.r .pop{right:-8px;left:auto}
   </dl>
 </section>
 
+{% set total = (f.total|int) if f.total else 0 %}
+{% set verdict = (f.novelty.verdict or "")|lower %}
+<section class="card bl" id="bottom">
+  <h2>The idea in one minute</h2>
+  <div class="bl-grid">
+    <div>
+      <p class="big">{{ f.statement|tr(f.evidence, aim=True) }}</p>
+      <span class="badge {{ 'ok' if verdict == 'new' else 'warn' }}">{{ "New idea: not found in PubMed" if verdict == "new" else "Partly done before: see “Has it been done?”" if verdict else "Novelty not checked" }}</span>
+      <p class="k" style="margin-top:10px">Built from {{ counts.read }} papers, {{ data.n_datasets }} datasets and {{ gaps|length }} open problems. The full reasoning is in step 5 below.</p>
+    </div>
+    <div class="gauge" style="--v:{{ (total * 5)|round|int }}" role="img" aria-label="Reviewer score {{ total }} out of 20"><div><b>{{ total }}</b><span>out of 20</span><small>reviewer score</small></div></div>
+  </div>
+  <div class="bars">
+  {% for key, label, hint in [("novelty", "New", "not done before"), ("feasibility", "Doable", "with data you can get"), ("impact", "Matters", "if it works"), ("testability", "Testable", "clear pass or fail")] %}
+    {% set v = (f.scores[key]|int) if f.scores and f.scores[key] else 0 %}
+    <div class="bar" title="{{ label }}: {{ hint }}"><div class="t"><span>{{ label }} <span class="k">· {{ hint }}</span></span><b>{{ v }}/5</b></div><div class="track"><i style="width:{{ v * 20 }}%"></i></div></div>
+  {% endfor %}
+  </div>
+</section>
+
 <nav class="path" aria-label="Pathway">
   <a href="#lit"><b>1 Literature</b><span>{{ counts.read }} papers read · {{ lit.themes|length }} themes</span></a>
   <a href="#data"><b>2 Data</b><span>{{ data.n_datasets }} datasets · {{ data.public }} public</span></a>
@@ -59,19 +107,19 @@ td.r .pop{right:-8px;left:auto}
 </nav>
 
 <section class="card hyp" id="hyp">
-  <h2><span class="n">5</span>Hypothesis</h2>
+  <h2><span class="n">5</span>Hypothesis <span class="k" style="font-weight:400">· the idea to test, in full</span></h2>
   <div class="s">{{ f.statement|tr(f.evidence, aim=True) }}</div>
   <dl>
-    <dt>Why</dt><dd>{{ f.rationale|tr(f.evidence) }}</dd>
-    <dt>Closes gap</dt><dd>{% for g in gaps if g.id == f.gap %}{{ g.title }}{% else %}{{ f.gap }}{% endfor %}</dd>
-    <dt>Test</dt><dd>{{ f.method|tr(f.evidence, aim=True) }}</dd>
-    <dt>Data</dt><dd>{{ f.data|tr(f.evidence) }}</dd>
-    <dt>Expected</dt><dd>{{ f.expected|tr(f.evidence, aim=True) }}</dd>
-    <dt>Rejected if</dt><dd>{{ f.falsified_if|tr(f.evidence, aim=True) }}</dd>
-    <dt>Is it new?</dt><dd><span class="{{ 'ok' if f.novelty.verdict == 'new' else 'warnc' }}">{{ f.novelty.verdict }}</span>: {{ f.novelty.why|tr }}
+    <dt>Why it could work</dt><dd>{{ f.rationale|tr(f.evidence) }}</dd>
+    <dt>Gap it closes</dt><dd>{% for g in gaps if g.id == f.gap %}{{ g.title }}{% else %}{{ f.gap }}{% endfor %}</dd>
+    <dt>How to test it</dt><dd>{{ f.method|tr(f.evidence, aim=True) }}</dd>
+    <dt>Data to use</dt><dd>{{ f.data|tr(f.evidence) }}</dd>
+    <dt>What we expect</dt><dd>{{ f.expected|tr(f.evidence, aim=True) }}</dd>
+    <dt>We'd be wrong if</dt><dd>{{ f.falsified_if|tr(f.evidence, aim=True) }}</dd>
+    <dt>Has it been done?</dt><dd><span class="{{ 'ok' if f.novelty.verdict == 'new' else 'warnc' }}">{{ f.novelty.verdict }}</span>: {{ f.novelty.why|tr }}
       <span class="k">(PubMed “{{ f.novelty.query }}”: {{ f.novelty.count|num }} hits)</span></dd>
-    <dt>Reviewer score</dt><dd class="score">{{ f.total }}/20 · novelty {{ f.scores.novelty }}, feasibility {{ f.scores.feasibility }}, impact {{ f.scores.impact }}, testability {{ f.scores.testability }}</dd>
-    {% if f.next_steps %}<dt>First steps</dt><dd><ol style="margin:0;padding-left:18px">{% for s in f.next_steps %}<li>{{ s|tr(f.evidence, aim=True) }}</li>{% endfor %}</ol></dd>{% endif %}
+    <dt>Score</dt><dd class="score">{{ f.total }}/20 · novelty {{ f.scores.novelty }}, feasibility {{ f.scores.feasibility }}, impact {{ f.scores.impact }}, testability {{ f.scores.testability }}</dd>
+    {% if f.next_steps %}<dt>First steps</dt><dd><ol class="steps">{% for s in f.next_steps %}<li>{{ s|tr(f.evidence, aim=True) }}</li>{% endfor %}</ol></dd>{% endif %}
   </dl>
   <details><summary>Other candidates ({{ hyp.candidates|length - 1 }}) and the reviewer's critique</summary>
     <table><tr><th>Hypothesis</th><th class="r">Score</th><th>Novelty check</th></tr>
@@ -81,12 +129,21 @@ td.r .pop{right:-8px;left:auto}
 </section>
 
 <section class="card" id="lit">
-  <h2><span class="n">1</span>Literature</h2>
+  <h2><span class="n">1</span>Literature <span class="k" style="font-weight:400">· what is already known</span></h2>
+  {% set top = counts.hits or 1 %}
+  <div class="funnel" role="img" aria-label="From {{ counts.hits }} PubMed results to {{ counts.read }} papers read">
+  {% for label, v in [("Found in PubMed", counts.hits), ("Abstracts checked", counts.screened), ("On topic", counts.relevant), ("Read closely", counts.read)] %}
+    <div class="frow"><span>{{ label }}</span><div class="track"><i style="width:{{ [((v or 0) / top) ** 0.5 * 100, 3]|max|round(1) }}%"></i></div><b>{{ v|num }}</b></div>
+  {% endfor %}
+  </div>
   <p>{{ lit.overview|tr(cards.keys()|list) }}</p>
-  <table><tr><th>Theme</th><th class="r">Papers</th><th>What it shows</th></tr>
-  {% for t in lit.themes %}<tr><td><b>{{ t.name }}</b></td><td class="r">{{ t.papers|length }}</td><td>{{ t.summary|tr(t.papers) }}<div class="k">e.g. {{ plist(t.papers, 3) }}</div></td></tr>{% endfor %}
-  </table>
-  <p class="k">PubMed: {{ counts.hits|num }} hits in the last {{ found.years }} years → {{ counts.screened|num }} abstracts screened → {{ counts.relevant|num }} relevant → {{ counts.read|num }} read{% if found.seeds.given %} · your seed papers found by the query: {{ found.seeds.found_by_query|length }} of {{ found.seeds.given|length }}{% endif %}.</p>
+  {% set most = lit.themes|map(attribute="papers")|map("length")|max if lit.themes else 1 %}
+  <div class="themes">
+  {% for t in lit.themes %}<div class="theme"><div class="head"><b>{{ t.name }}</b><span class="k">{{ t.papers|length }} papers</span></div>
+    <div class="track"><i style="width:{{ (t.papers|length / most * 100)|round(1) }}%"></i></div>
+    <div>{{ t.summary|tr(t.papers) }} <span class="k">e.g. {{ plist(t.papers, 3) }}</span></div></div>{% endfor %}
+  </div>
+  <p class="k">Searched the last {{ found.years }} years of PubMed{% if found.seeds.given %}; your key papers found by the search: {{ found.seeds.found_by_query|length }} of {{ found.seeds.given|length }}{% endif %}.</p>
 </section>
 
 <section class="card" id="data">
@@ -105,24 +162,55 @@ td.r .pop{right:-8px;left:auto}
 </section>
 
 <section class="card" id="results">
-  <h2><span class="n">3</span>Results so far</h2>
+  <h2><span class="n">3</span>Results so far <span class="k" style="font-weight:400">· how good current methods are</span></h2>
+  {% set EXPLAIN = {"C-index": "how well a model ranks who has the event first: 0.5 is chance, 1.0 is perfect",
+                    "AUC": "how well a model tells two groups apart: 0.5 is chance, 1.0 is perfect",
+                    "Hazard ratio": "how many times higher the risk is in one group than another: 1 means no difference",
+                    "Accuracy": "the share of cases a model gets right", "Sensitivity": "the share of true cases a test catches",
+                    "Specificity": "the share of non-cases a test correctly clears",
+                    "Correlation": "how closely two measurements agree: 0 not at all, 1 perfectly"} %}
   {% if results.metrics %}
+  <div class="legend"><span><i style="background:color-mix(in srgb,var(--accent) 35%,transparent)"></i>range reported</span><span><i style="background:var(--accent)"></i>typical (median)</span><span><i style="background:var(--good)"></i>best</span></div>
+  {% for m in results.metrics %}
+    {% set lo_v = m.low_row.value if m.low_row is defined else m.low %}{% set hi_v = m.high_row.value if m.high_row is defined else m.high %}
+    <div class="mrow"><div class="head"><b>{{ m.metric }}</b><span class="k">{{ m.n }} results in {{ m.papers|length }} papers</span></div>
+      {% if EXPLAIN[m.metric] %}<div class="k">{{ EXPLAIN[m.metric]|capitalize }}.</div>{% endif %}
+      {% if lo_v is number and hi_v is number and lo_v >= 0 and hi_v <= 1 %}
+        {% set a = 0.5 if lo_v >= 0.5 and m.metric in ("C-index", "AUC") else 0 %}
+                <div class="scale" role="img" aria-label="{{ m.metric }} from {{ lo_v }} to {{ hi_v }}, median {{ m.median }}">
+          <div class="axis"></div>
+          <div class="band" style="left:{{ ((lo_v - a) / (1 - a) * 100)|round(1) }}%;width:{{ [((hi_v - lo_v) / (1 - a) * 100)|round(1), 1]|max }}%"></div>
+          <div class="med" title="typical: {{ m.median }}" style="left:{{ ((m.median - a) / (1 - a) * 100)|round(1) }}%"></div>
+          {% if m.best %}<div class="best" title="best: {{ m.best.value }}" style="left:{{ ((m.best.value - a) / (1 - a) * 100)|round(1) }}%"></div>{% endif %}
+        </div>
+        <div class="ticks"><span>{{ a }}{{ " (chance)" if a == 0.5 else "" }}</span><span>typical {{ m.median }}{% if m.best %} · best {{ m.best.value|num }}{% endif %}</span><span>1.0</span></div>
+      {% elif lo_v is number and hi_v is number %}
+        <p style="margin:6px 0 0">Typically <b>{{ m.median }}</b>, ranging from {{ lo_v|num }} to {{ hi_v|num }}{% if m.best %}; the strongest reported: {{ m.best.value|num }}{% endif %}.</p>
+      {% endif %}
+    </div>
+  {% endfor %}
+  <details><summary>The numbers behind these bars, with their sources</summary>
   <table><tr><th>Measure</th><th class="r">Results</th><th class="r">Median</th><th class="r">Range</th><th>Best reported</th></tr>
   {% for m in results.metrics %}<tr><td>{{ m.metric }}</td><td class="r">{{ m.n }}{% if m.n_validation %}<div class="k">{{ m.n_validation }} on validation</div>{% endif %}</td>
     <td class="r"><span class="num" tabindex="0">{{ m.median }}<span class="pop" role="tooltip"><span class="who">Computed by EnGuru</span>The median of {{ m.n }} values reported in {{ m.papers|length }} papers{% if results.training_left_out is defined %}; values the papers report for their training sets are left out{% endif %}. It mixes tasks and cohorts: read it as the typical range, not a benchmark.</span></span></td>
     <td class="r">{% if m.low_row is defined %}{{ (m.low_row.value|num)|tr(extra=[m.low_row.paper|src(m.low_row.quote)]) }}–{{ (m.high_row.value|num)|tr(extra=[m.high_row.paper|src(m.high_row.quote)]) }}{% else %}{{ m.low }}–{{ m.high }}{% endif %}</td>
     <td>{% if m.best %}{{ (m.best.value|num)|tr(extra=[m.best.paper|src(m.best.quote)]) }} · {{ p(m.best.paper) }}{% if m.best.setting == 'validation' %} <span class="tag">validation</span>{% endif %}{% endif %}</td></tr>{% endfor %}
   </table>
-  {% if results.training_left_out %}<p class="k">{{ results.training_left_out }} values that papers report for their training sets are left out of the median, range and best: they flatter a model.</p>{% endif %}{% endif %}
+  </details>
+  {% if results.training_left_out %}<p class="k">{{ results.training_left_out }} value{{ "s" if results.training_left_out != 1 }} that papers report for their training sets {{ "are" if results.training_left_out != 1 else "is" }} left out of the typical value, range and best: they flatter a model.</p>{% endif %}{% endif %}
   <details><summary>Key findings, quoted from the abstracts ({{ results.key_findings|length }})</summary><ul>
   {% for k in results.key_findings %}<li>{{ k.text|tr(extra=[k.paper|src(k.quote)]) }} <q>“{{ k.quote }}”</q> — {{ p(k.paper) }}</li>{% endfor %}</ul></details>
   <p class="k">Every number here was found in its paper's abstract by code ({{ results.verified_findings }} verified findings; {{ read.dropped_findings }} unverifiable ones were dropped).</p>
 </section>
 
 <section class="card" id="gaps">
-  <h2><span class="n">4</span>Gaps</h2>
-  {% for g in gaps %}<div class="gap"><b>{{ g.id }} · {{ g.title }}</b> <span class="tag">{{ g.kind }}</span>
-    <div>{{ g.missing|tr(g.evidence) }} <span class="k">{{ g.why|tr(g.evidence) }}</span></div><div class="k">Shown by: {{ plist(g.evidence, 5) }}</div></div>{% endfor %}
+  <h2><span class="n">4</span>Gaps <span class="k" style="font-weight:400">· what is still missing</span></h2>
+  <div class="gapgrid">
+  {% for g in gaps %}<div class="gapcard"><div class="gh"><span class="n">{{ loop.index }}</span><b>{{ g.title }}</b></div>
+    <p><b class="k">What's missing:</b> {{ g.missing|tr(g.evidence) }}</p>
+    <p><b class="k">Why it matters:</b> {{ g.why|tr(g.evidence) }}</p>
+    <p class="k">Shown by {{ plist(g.evidence, 3) }}</p></div>{% endfor %}
+  </div>
 </section>
 
 <section class="card">
