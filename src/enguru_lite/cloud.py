@@ -36,7 +36,7 @@ import yaml
 
 from enguru_lite.config import ConfigError, _yaml, load_settings, load_topic
 
-RESULTS_REPO = "git@github.com:anandulle/research-results.git"
+RESULTS_REPO = "git@github.com:anandulle/research-results.git"   # or $RESULTS_REPO_URL (https with a token)
 SITE = "https://anandulle.github.io/research-runner/#results"
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 CLOUD_MAX_MINUTES = 170          # the Kaggle session's own limit; the GitHub job allows 200
@@ -180,7 +180,13 @@ def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, 
     laptop) and meta.json. A failed run keeps its error and the end of the model server's log instead."""
     dest.mkdir(parents=True, exist_ok=True)
     st = _status(stage)
-    meta = {"project": "enguru", "topic": name, "run": run_dir.name, "status": "done" if ok else "failed",
+    question = ""
+    try:
+        question = json.loads((run_dir / "topic.json").read_text(encoding="utf-8")).get("topic", "")[:400]
+    except (OSError, ValueError, AttributeError):
+        pass
+    meta = {"project": "enguru", "topic": name, "question": question, "run": run_dir.name,
+            "status": "done" if ok else "failed",
             "quick": bool(quick), "model": st.get("model"), "minutes": st.get("minutes"),
             "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     if ok:
@@ -201,17 +207,20 @@ def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, 
 
 def save_result(folder: Path, where: str, key: str, message: str, attempts: int = 3) -> None:
     """Push folder to <where> in research-results with the deploy key (it can write to that repository only)."""
+    url = os.environ.get("RESULTS_REPO_URL") or RESULTS_REPO
     with tempfile.TemporaryDirectory() as tmp:
-        key_file = Path(tmp) / "key"
-        key_file.write_text(key.strip() + "\n", encoding="utf-8")
-        key_file.chmod(0o600)
-        env = {**os.environ, "GIT_SSH_COMMAND": f"ssh -i {key_file} -o IdentitiesOnly=yes "
-                                                "-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null"}
+        env = dict(os.environ)
+        if key.strip():                              # the deploy key (from the public repositories' workflows)
+            key_file = Path(tmp) / "key"
+            key_file.write_text(key.strip() + "\n", encoding="utf-8")
+            key_file.chmod(0o600)
+            env["GIT_SSH_COMMAND"] = (f"ssh -i {key_file} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "
+                                      "-o UserKnownHostsFile=/dev/null")
         repo = Path(tmp) / "repo"
 
         def git(*a, check=True):
             return subprocess.run(["git", "-C", str(repo), *a], env=env, check=check, capture_output=True, text=True)
-        subprocess.run(["git", "clone", "-q", "--depth", "1", RESULTS_REPO, str(repo)], env=env, check=True,
+        subprocess.run(["git", "clone", "-q", "--depth", "1", url, str(repo)], env=env, check=True,
                        capture_output=True, text=True)
         git("config", "user.name", "research-bot")
         git("config", "user.email", "research-bot@users.noreply.github.com")
@@ -272,7 +281,7 @@ def cloud(args) -> int:
     ok = code == 0
     saved = False
     key = os.environ.get("RESULTS_DEPLOY_KEY", "")
-    if key.strip():
+    if key.strip() or os.environ.get("RESULTS_REPO_URL"):
         try:
             folder = result_folder(args.name, run_dir, stage, ok, args.quick, Path("results") / run_dir.name)
             save_result(folder, f"enguru/{run_dir.name}", key, f"enguru: {args.name} ({'done' if ok else 'failed'})")

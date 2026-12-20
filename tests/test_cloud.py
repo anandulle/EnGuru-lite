@@ -293,3 +293,15 @@ def test_saved_result_means_a_short_notice_with_nothing_private(tmp_path, monkey
     sent.clear()
     assert cloud.cloud(argparse.Namespace(name="colon", quick=False)) == 0
     assert "Best hypothesis" in sent[0].get_body(("plain",)).get_content()
+
+
+def test_results_can_be_saved_with_a_token_url_instead_of_the_deploy_key(tmp_path, monkeypatch):
+    """The private Research Planner workflow saves with its own GITHUB_TOKEN (an https URL), no deploy key."""
+    bare = _bare_repo(tmp_path)
+    monkeypatch.setenv("RESULTS_REPO_URL", str(bare))
+    run, stage = _finished(tmp_path, {"status": "done"})
+    (run / "topic.json").write_text(json.dumps({"topic": QUESTION}), encoding="utf-8")
+    folder = cloud.result_folder("plan-1", run, stage, True, False, tmp_path / "out")
+    assert json.loads((folder / "meta.json").read_text())["question"] == QUESTION
+    cloud.save_result(folder, "enguru/plan-1", "", "enguru: plan-1")
+    assert "enguru/plan-1/summary.html" in _files_in(bare, "enguru")
