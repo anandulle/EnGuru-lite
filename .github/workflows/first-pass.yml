@@ -27,7 +27,7 @@ permissions:
 jobs:
   first-pass:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 330          # up to 120 min waiting for an earlier run, then up to 170 on Kaggle
     env:
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}

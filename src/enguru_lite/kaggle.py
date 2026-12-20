@@ -227,17 +227,29 @@ def collect(api, kernel: str, stage: Path, run_dir: Path) -> dict:
 
 
 def run(topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, api=None, *, open_page: bool = True,
-        quiet: bool = False) -> int:
+        quiet: bool = False, wait_minutes: int = 0) -> int:
     api = api or Kaggle()
     k = cfg["kaggle"]
     kernel_ref, dataset_ref = f"{api.user}/{k['kernel']}", f"{api.user}/{k['dataset']}"
     url = f"https://www.kaggle.com/code/{kernel_ref}"
     left = api.quota_left()
     print(f"Kaggle: logged in{'' if left is None else f', {left:.1f} GPU hours left this week'}")
-    try:
-        busy = api.state(kernel_ref)[0]
-    except Exception:  # noqa: BLE001 - the notebook does not exist yet
-        busy = ""
+    def busy_state() -> str:
+        try:
+            return api.state(kernel_ref)[0]
+        except Exception:  # noqa: BLE001 - the notebook does not exist yet
+            return ""
+    busy = busy_state()
+    if busy in ("queued", "running") and wait_minutes > 0:      # unattended: wait for the run before this one
+        print(f"The Kaggle notebook is busy with an earlier run; waiting (up to {wait_minutes} min) ...", flush=True)
+        deadline = time.monotonic() + wait_minutes * 60
+        while busy in ("queued", "running") and time.monotonic() < deadline:
+            time.sleep(60)
+            busy = busy_state()
+        if busy in ("queued", "running"):
+            raise RuntimeError(f"the Kaggle notebook was still busy with an earlier run after {wait_minutes} min; "
+                               "start this one again when that run has finished")
+        print("The earlier run has finished; starting this one", flush=True)
     if busy in ("queued", "running"):
         print(f"The Kaggle notebook is busy ({busy}): {url}\nWait for it, or stop it there, then run this again.")
         return 1

@@ -39,7 +39,8 @@ from enguru_lite.config import ConfigError, _yaml, load_settings, load_topic
 RESULTS_REPO = "git@github.com:anandulle/research-results.git"   # or $RESULTS_REPO_URL (https with a token)
 SITE = "https://anandulle.github.io/research-runner/#results"
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-CLOUD_MAX_MINUTES = 170          # the Kaggle session's own limit; the GitHub job allows 200
+CLOUD_MAX_MINUTES = 170          # the Kaggle session's own limit
+CLOUD_WAIT_MINUTES = 120         # wait this long for an earlier run on the same Kaggle notebook (the job allows 330)
 MAX_ATTACH = 20 * 2**20          # Gmail accepts 25 MB per message
 
 
@@ -175,6 +176,34 @@ def _status(stage: Path) -> dict:
         return {}
 
 
+def highlights(run_dir: Path) -> dict:
+    """The numbers Research Runner shows on a saved plan's card (best effort: any missing part is left out)."""
+    def load(step):
+        try:
+            return json.loads((run_dir / f"{step}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+    out = {}
+    try:
+        out["papers_read"] = len(load("read").get("cards") or [])
+        out["themes"] = len(load("literature").get("themes") or [])
+        data = load("data")
+        out["datasets"] = int(data.get("n_datasets") or len(data.get("datasets") or []))
+        out["public_datasets"] = sum(1 for d in data.get("datasets") or [] if isinstance(d, dict) and d.get("public"))
+        out["gaps"] = len(load("gaps").get("gaps") or [])
+        metrics = load("results").get("metrics") or []
+        if metrics and isinstance(metrics[0], dict):
+            out["top_metric"] = {"metric": metrics[0].get("metric"), "median": metrics[0].get("median"),
+                                 "n": metrics[0].get("n")}
+        final = load("hypothesis").get("final") or {}
+        if final.get("statement"):
+            out["hypothesis"] = str(final["statement"])[:600]
+            out["score"] = final.get("total")
+    except Exception:  # noqa: BLE001, S110 - a card without numbers is fine
+        pass
+    return {k: v for k, v in out.items() if v not in (None, "", 0) or k in ("gaps",)}
+
+
 def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, dest: Path) -> Path:
     """What Research Runner shows for one run: summary.html/.md, run.zip (to continue with the scientist team on a
     laptop) and meta.json. A failed run keeps its error and the end of the model server's log instead."""
@@ -190,6 +219,7 @@ def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, 
             "quick": bool(quick), "model": st.get("model"), "minutes": st.get("minutes"),
             "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     if ok:
+        meta["highlights"] = highlights(run_dir)
         for f in ("summary.html", "summary.md"):
             if (run_dir / f).is_file():
                 shutil.copy(run_dir / f, dest / f)
@@ -270,7 +300,8 @@ def cloud(args) -> int:
     run_dir = _out(topic, args, kaggle=True)
     print(f"Topic: {args.name}{' (quick trial)' if args.quick else ''}", flush=True)
     try:
-        code = kaggle.run(topic, topic_settings, cfg, run_dir, open_page=False, quiet=True)
+        code = kaggle.run(topic, topic_settings, cfg, run_dir, open_page=False, quiet=True,
+                          wait_minutes=CLOUD_WAIT_MINUTES)
     except Exception as exc:  # noqa: BLE001 - still email what happened; the text stays out of the public log
         print(f"The cloud run stopped ({type(exc).__name__}); details are in the email.", flush=True)
         (run_dir.parent / f".kaggle-{run_dir.name}" / "result").mkdir(parents=True, exist_ok=True)
@@ -278,6 +309,11 @@ def cloud(args) -> int:
             json.dumps({"status": "failed", "error": str(exc)[-2000:]}), encoding="utf-8")
         code = 1
     stage = run_dir.parent / f".kaggle-{run_dir.name}"
+    if code != 0 and not _status(stage):              # stopped before Kaggle: say why on the results page
+        (stage / "result").mkdir(parents=True, exist_ok=True)
+        (stage / "result" / "status.json").write_text(json.dumps(
+            {"status": "failed", "error": "The run stopped before it reached Kaggle's GPUs (see the Actions log)."}),
+            encoding="utf-8")
     ok = code == 0
     saved = False
     key = os.environ.get("RESULTS_DEPLOY_KEY", "")
