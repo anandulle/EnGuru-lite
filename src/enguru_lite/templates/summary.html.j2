@@ -85,8 +85,11 @@ ol.steps li::before{content:counter(st);position:absolute;left:0;top:0;width:22p
   <div class="bl-grid">
     <div>
       <p class="big">{{ f.statement|tr(f.evidence, aim=True) }}</p>
-      <span class="badge {{ 'ok' if verdict == 'new' else 'warn' }}">{{ "New idea: not found in PubMed" if verdict == "new" else "Partly done before: see “Has it been done?”" if verdict else "Novelty not checked" }}</span>
-      <p class="k" style="margin-top:10px">Built from {{ counts.read }} papers, {{ data.n_datasets }} datasets and {{ gaps|length }} open problems. The full reasoning is in step 5 below.</p>
+      {% set NOVELTY = {"new": ("ok", "New idea: not found in PubMed"), "partly": ("warn", "Partly done before: see “Has it been done?”"),
+                        "tested": ("warn", "Already tested: see “Has it been done?”")} %}
+      {% set nv = NOVELTY.get(verdict, ("", "Novelty not checked")) %}
+      <span class="badge {{ nv[0] }}">{{ nv[1] }}</span>
+      <p class="k" style="margin-top:10px">Built from {{ counts.read }} papers, {{ data.datasets|select("named")|list|length }} named datasets and {{ gaps|length }} open problems. The full reasoning is in step 5 below.</p>
     </div>
     <div class="gauge" style="--v:{{ (total * 5)|round|int }}" role="img" aria-label="Reviewer score {{ total }} out of 20"><div><b>{{ total }}</b><span>out of 20</span><small>reviewer score</small></div></div>
   </div>
@@ -100,7 +103,8 @@ ol.steps li::before{content:counter(st);position:absolute;left:0;top:0;width:22p
 
 <nav class="path" aria-label="Pathway">
   <a href="#lit"><b>1 Literature</b><span>{{ counts.read }} papers read · {{ lit.themes|length }} themes</span></a>
-  <a href="#data"><b>2 Data</b><span>{{ data.n_datasets }} datasets · {{ data.public }} public</span></a>
+  {% set shown = data.datasets|select("named")|list %}
+  <a href="#data"><b>2 Data</b><span>{{ shown|length }} datasets · {{ shown|selectattr("public")|list|length }} public</span></a>
   <a href="#results"><b>3 Results so far</b><span>{% if results.metrics %}{{ results.metrics[0].metric }}: {{ results.metrics[0].n }} results{% else %}{{ results.verified_findings }} findings{% endif %}</span></a>
   <a href="#gaps"><b>4 Gaps</b><span>{{ gaps|length }} open problems</span></a>
   <a href="#hyp"><b>5 Hypothesis</b><span>score {{ f.total }}/20 · {{ f.novelty.verdict }}</span></a>

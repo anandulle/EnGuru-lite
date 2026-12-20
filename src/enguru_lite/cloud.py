@@ -1,12 +1,13 @@
-"""The first pass with no laptop: GitHub Actions starts it, Kaggle's GPUs run it, the result comes by email.
+"""The first pass with no laptop: GitHub Actions starts it, Kaggle's GPUs run it, the result is saved privately.
 
     enguru pack-topics topics/a.yaml topics/b.yaml     -> one YAML text for the GitHub secret ENGURU_TOPICS
     python -m enguru_lite cloud <name> [--quick]       (what .github/workflows/first-pass.yml runs)
 
-Your questions are private but the repository and its Actions logs are public, so:
+Your questions are private but a public repository's Actions logs are public, so:
   - the topics travel only in the secret ENGURU_TOPICS (a mapping: name -> the topic file's content);
-  - this command prints the topic's NAME, Kaggle's state and timings, never the question, the search or a result;
-  - everything else (the summary, the run folder, any error and the model server's log) goes only to your email.
+  - this command prints Kaggle's state and timings only: never the topic's name, question, search or result;
+  - everything else (the summary, the run folder, any error and the model server's log) goes only to the private
+    results repository (by email only if saving fails).
 
 Results: saved to your PRIVATE results repository (<owner>/research-results, or $RESULTS_REPO; enguru/<run>/: summary.html, summary.md,
 run.zip, meta.json) with the deploy key RESULTS_DEPLOY_KEY (or $RESULTS_REPO_URL). Its publisher then locks the
@@ -81,8 +82,8 @@ def topic_from_secret(name: str, text: str, folder: Path) -> Path:
     if not isinstance(topics, dict) or not topics:
         raise ConfigError("ENGURU_TOPICS is empty: make it with `enguru pack-topics topics/*.yaml`")
     if name not in topics:
-        # never list the other names: in the public workflow this message lands in a public log
-        raise ConfigError(f"no topic '{name}' in ENGURU_TOPICS (check the name; `enguru pack-topics` lists them)")
+        # never echo or list names: in the public workflow this message lands in a public log
+        raise ConfigError("no topic with that name in ENGURU_TOPICS (check it; `enguru pack-topics` lists them)")
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{name}.yaml"
     path.write_text(yaml.safe_dump(topics[name], sort_keys=False, allow_unicode=True), encoding="utf-8")
@@ -104,16 +105,19 @@ def _zip_folder(folder: Path) -> bytes:
     return buf.getvalue()
 
 
+def _status(stage: Path) -> dict:
+    try:
+        return json.loads((stage / "result" / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def build_email(name: str, run_dir: Path, stage: Path, ok: bool, sender: str, to: list[str]) -> EmailMessage:
     """The result as an email: summary.md as the text, summary.html and the whole run folder attached.
     On failure: the error and the end of the model server's log, so nothing private lands in public logs."""
     msg = EmailMessage()
     msg["From"], msg["To"] = f"EnGuru-lite <{sender}>", ", ".join(to)
-    status = {}
-    try:
-        status = json.loads((stage / "result" / "status.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        pass
+    status = _status(stage)
     if ok:
         msg["Subject"] = f"EnGuru-lite · {name} · first pass ready"
         summary = run_dir / "summary.md"
@@ -176,61 +180,19 @@ def send(msg: EmailMessage, sender: str, to: list[str], password: str) -> None:
 
 # ---- results -> the private repository research-results ----------------------------------------------
 
-def _status(stage: Path) -> dict:
-    try:
-        return json.loads((stage / "result" / "status.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def highlights(run_dir: Path) -> dict:
-    """The numbers Research Runner shows on a saved plan's card (best effort: any missing part is left out)."""
-    def load(step):
-        try:
-            return json.loads((run_dir / f"{step}.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-    out = {}
-    try:
-        out["papers_read"] = len(load("read").get("cards") or [])
-        out["themes"] = len(load("literature").get("themes") or [])
-        data = load("data")
-        out["datasets"] = int(data.get("n_datasets") or len(data.get("datasets") or []))
-        public = data.get("public")                  # the total; "datasets" holds only the top rows
-        out["public_datasets"] = int(public) if isinstance(public, int) and not isinstance(public, bool) else \
-            sum(1 for d in data.get("datasets") or [] if isinstance(d, dict) and d.get("public"))
-        out["gaps"] = len(load("gaps").get("gaps") or [])
-        metrics = load("results").get("metrics") or []
-        if metrics and isinstance(metrics[0], dict):
-            out["top_metric"] = {"metric": metrics[0].get("metric"), "median": metrics[0].get("median"),
-                                 "n": metrics[0].get("n")}
-        final = load("hypothesis").get("final") or {}
-        if final.get("statement"):
-            out["hypothesis"] = str(final["statement"])[:600]
-            out["score"] = final.get("total")
-    except Exception:  # noqa: BLE001, S110 - a card without numbers is fine
-        pass
-    return {k: v for k, v in out.items() if v not in (None, "", 0) or k in ("gaps",)}
-
 
 def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, dest: Path) -> Path:
     """What Research Runner shows for one run: summary.html/.md, run.zip (to continue with the scientist team on a
     laptop) and meta.json. A failed run keeps its error and the end of the model server's log instead."""
     dest.mkdir(parents=True, exist_ok=True)
     st = _status(stage)
-    question = ""
-    try:
-        question = json.loads((run_dir / "topic.json").read_text(encoding="utf-8")).get("topic", "")[:400]
-    except (OSError, ValueError, AttributeError):
-        pass
-    meta = {"project": "enguru", "topic": name, "question": question, "run": run_dir.name,
+    meta = {"project": "enguru", "topic": name, "run": run_dir.name,
             "run_id": os.environ.get("GITHUB_RUN_ID", ""),
             "label": " ".join(os.environ.get("ENGURU_LABEL", "").split())[:60],   # your own short name for it
             "status": "done" if ok else "failed",
             "quick": bool(quick), "model": st.get("model"), "minutes": st.get("minutes"),
             "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     if ok:
-        meta["highlights"] = highlights(run_dir)
         for f in ("summary.html", "summary.md"):
             if (run_dir / f).is_file():
                 shutil.copy(run_dir / f, dest / f)
@@ -246,6 +208,14 @@ def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, 
     return dest
 
 
+def known_hosts(path: Path) -> str:
+    """GitHub's SSH host keys, read from its API over verified HTTPS: a push can only ever reach GitHub."""
+    import urllib.request
+    keys = json.loads(urllib.request.urlopen("https://api.github.com/meta", timeout=30).read())["ssh_keys"]
+    path.write_text("".join(f"github.com {k}\n" for k in keys), encoding="utf-8")
+    return f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={path}"
+
+
 def save_result(folder: Path, where: str, key: str, message: str, attempts: int = 3) -> None:
     """Push folder to <where> in research-results with the deploy key (it can write to that repository only)."""
     url = results_repo_url()
@@ -255,8 +225,7 @@ def save_result(folder: Path, where: str, key: str, message: str, attempts: int 
             key_file = Path(tmp) / "key"
             key_file.write_text(key.strip() + "\n", encoding="utf-8")
             key_file.chmod(0o600)
-            env["GIT_SSH_COMMAND"] = (f"ssh -i {key_file} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "
-                                      "-o UserKnownHostsFile=/dev/null")
+            env["GIT_SSH_COMMAND"] = f"ssh -i {key_file} -o IdentitiesOnly=yes {known_hosts(Path(tmp) / 'known_hosts')}"
         repo = Path(tmp) / "repo"
 
         def git(*a, check=True):
@@ -302,7 +271,7 @@ def cloud(args) -> int:
     if not NAME.match(args.name or ""):
         raise ConfigError("the topic name may use letters, digits, '-', '_' and '.' only")
 
-    print(f"Topic: {args.name}{' (quick trial)' if args.quick else ''}", flush=True)
+    print(f"Research plan{' (quick trial)' if args.quick else ''}: starting", flush=True)
     run_dir = Path("runs") / f"{args.name}-{date.today().isoformat()}{'-quick' if args.quick else ''}-kaggle"
     try:
         path = topic_from_secret(args.name, os.environ.get("ENGURU_TOPICS", ""), Path("topics"))

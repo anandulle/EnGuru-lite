@@ -1,10 +1,10 @@
 name: first-pass
 
-# EnGuru-lite's first pass with no laptop: GitHub Actions starts it, Kaggle's free GPUs (T4 x2, Qwen3-30B-A3B
-# via vLLM) run it; the result is saved to the PRIVATE repo research-results (shown in Research Runner) and a
-# short email says it is ready.
-# Your questions stay private: they travel only in the ENGURU_TOPICS secret, and this log shows the topic's
-# NAME and Kaggle's state, never the question, the searches or the results. Setup: deploy/CLOUD.md.
+# EnGuru-lite's first pass for a topic kept in the ENGURU_TOPICS secret: Kaggle's free GPUs (T4 x2, Qwen3-30B-A3B
+# via vLLM) run it; the result is saved to your PRIVATE results repository, whose publisher locks it and emails
+# you a link and a one-time code. This log is public: it shows Kaggle's state only, never the topic's name (read
+# from the event file, not put in a step's settings), question, searches or results. Setup: deploy/CLOUD.md.
+# (Research Runner's Research Planner, where you type the question, runs in the private repository instead.)
 on:
   workflow_dispatch:
     inputs:
@@ -27,7 +27,7 @@ permissions:
 jobs:
   first-pass:
     runs-on: ubuntu-latest
-    timeout-minutes: 330          # up to 120 min waiting for an earlier run, then up to 170 on Kaggle
+    timeout-minutes: 330          # up to 60 min waiting for an earlier run, then up to 170 on Kaggle
     env:
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -63,9 +63,10 @@ jobs:
           ENGURU_EMAIL_TO: ${{ secrets.ENGURU_EMAIL_TO }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           RESULTS_DEPLOY_KEY: ${{ secrets.RESULTS_DEPLOY_KEY }}   # writes to the private research-results only
-          TOPIC: ${{ inputs.topic }}
-          QUICK: ${{ inputs.quick }}
+
         run: |
           umask 077
-          if [ "$QUICK" = "true" ]; then set -- --quick; else set --; fi
+          TOPIC="$(python -c "import json,os; print(json.load(open(os.environ['GITHUB_EVENT_PATH']))['inputs']['topic'])")"
+          QUICK="$(python -c "import json,os; print(json.load(open(os.environ['GITHUB_EVENT_PATH']))['inputs'].get('quick'))")"
+          if [ "$QUICK" = "True" ] || [ "$QUICK" = "true" ]; then set -- --quick; else set --; fi
           python -m enguru_lite cloud "$TOPIC" "$@"

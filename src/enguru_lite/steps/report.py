@@ -49,6 +49,9 @@ def context(topic: Topic, found: dict, screened: dict, read: dict, lit: dict, da
     for m in results["metrics"]:
         if m.get("best"):
             cited.add(m["best"]["paper"])
+    for d in data.get("datasets", []):           # the source behind each dataset size in the Data table
+        if d.get("max_n_paper"):
+            cited.add(d["max_n_paper"])
     backfill([papers[pid] for pid in cited if pid in papers], pubmed)
     ref = {pid: {"pid": pid, "cite": cite(papers[pid]), "pmid": papers[pid]["pmid"], "title": papers[pid]["title"],
                  "journal": papers[pid]["journal"], "year": papers[pid]["year"], "published": published(papers[pid]),

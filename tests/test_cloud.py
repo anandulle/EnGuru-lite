@@ -46,7 +46,7 @@ def test_pack_refuses_the_untouched_template_and_secrets(tmp_path):
 
 def test_unknown_or_unsafe_topic_names_are_refused(tmp_path):
     text = cloud.pack_topics([str(_topic_file(tmp_path))])
-    with pytest.raises(ConfigError, match="no topic 'nope'"):
+    with pytest.raises(ConfigError, match="no topic with that name"):
         cloud.topic_from_secret("nope", text, tmp_path / "c")
     for bad in ("../etc", "a b", "", "-x"):
         with pytest.raises(ConfigError):
@@ -200,7 +200,7 @@ def test_cloud_command_logs_no_question_and_emails_the_result(tmp_path, monkeypa
                     "wait": cloud.CLOUD_WAIT_MINUTES}
     assert sent and sent[0][1] == "me@gmail.com" and sent[0][2] == ["me@gmail.com"]
     log = capsys.readouterr()
-    assert "SECRET-IDEA-789" not in log.out + log.err and "colon" in log.out
+    assert "SECRET-IDEA-789" not in log.out + log.err and "colon" not in log.out   # not even the topic's name
 
 
 def test_cloud_command_fails_before_using_the_gpu_without_email_secrets(tmp_path, monkeypatch):
@@ -325,7 +325,7 @@ def test_results_can_be_saved_with_a_token_url_instead_of_the_deploy_key(tmp_pat
     run, stage = _finished(tmp_path, {"status": "done"})
     (run / "topic.json").write_text(json.dumps({"topic": QUESTION}), encoding="utf-8")
     folder = cloud.result_folder("plan-1", run, stage, True, False, tmp_path / "out")
-    assert json.loads((folder / "meta.json").read_text())["question"] == QUESTION
+    assert "question" not in json.loads((folder / "meta.json").read_text())       # nothing it does not need
     cloud.save_result(folder, "enguru/plan-1", "", "enguru: plan-1")
     assert "enguru/plan-1/summary.html" in _files_in(bare, "enguru")
 
@@ -355,20 +355,6 @@ def test_a_busy_notebook_is_waited_for_not_a_failure(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="still busy"):
         kaggle.run(topic, ts, load_settings(ts, root=tmp_path), tmp_path / "run", api=always, quiet=True,
                    wait_minutes=1)
-
-
-def test_saved_plan_carries_the_numbers_for_its_card(tmp_path):
-    run, stage = _finished(tmp_path, {"status": "done"})
-    for step, data in {"read": {"cards": [{}] * 80}, "literature": {"themes": [1, 2, 3, 4]},
-                       "data": {"n_datasets": 71, "datasets": [{"public": True}, {"public": False}, {"public": True}]},
-                       "gaps": {"gaps": [1, 2, 3, 4, 5]},
-                       "results": {"metrics": [{"metric": "AUC", "median": 0.804, "n": 41}]},
-                       "hypothesis": {"final": {"statement": "If we fuse H&E and clinical data, C-index rises.", "total": 17}}}.items():
-        (run / f"{step}.json").write_text(json.dumps(data), encoding="utf-8")
-    meta = json.loads((cloud.result_folder("p", run, stage, True, False, tmp_path / "o") / "meta.json").read_text())
-    assert meta["highlights"] == {"papers_read": 80, "themes": 4, "datasets": 71, "public_datasets": 2, "gaps": 5,
-                                  "top_metric": {"metric": "AUC", "median": 0.804, "n": 41},
-                                  "hypothesis": "If we fuse H&E and clinical data, C-index rises.", "score": 17}
 
 
 def test_collect_refuses_another_runs_result_and_retries_a_failed_download(tmp_path, monkeypatch):

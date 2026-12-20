@@ -67,9 +67,10 @@ The same steps one at a time:
 ./enguru help                                    # every command
 ```
 
-**No laptop?** The first pass can also run from a button on GitHub: Kaggle's GPUs do the work and the result is
-emailed to you. Your questions stay in a GitHub secret, never in the public logs. Start it from your phone or
-any browser with **[Research Runner](https://anandulle.github.io/research-runner/)**. Setup: [deploy/CLOUD.md](deploy/CLOUD.md).
+**No laptop?** [Research Runner](https://github.com/anandulle/research-runner) runs the first pass in the cloud:
+type your question on your own Research Runner site, Kaggle's free GPUs do the work, and the plan is saved in your
+private results repository; an email brings a link and a one-time code that opens it in any browser. Nothing you ask
+or get is ever public. Setup: `python setup/setup.py` in Research Runner (details in [deploy/CLOUD.md](deploy/CLOUD.md)).
 
 Runs are unattended and resumable. If one stops (sleep, network, Ctrl-C, time limit), run the same command again and
 it carries on from the last finished step or agent.
