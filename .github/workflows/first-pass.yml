@@ -1,0 +1,69 @@
+name: first-pass
+
+# EnGuru-lite's first pass with no laptop: GitHub Actions starts it, Kaggle's free GPUs (T4 x2, Qwen3-30B-A3B
+# via vLLM) run it, and the result (summary + the whole run folder) arrives by email.
+# Your questions stay private: they travel only in the ENGURU_TOPICS secret, and this log shows the topic's
+# NAME and Kaggle's state, never the question, the searches or the results. Setup: deploy/CLOUD.md.
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Topic name (a key in the ENGURU_TOPICS secret, e.g. colon_survival)"
+        required: true
+        type: string
+      quick:
+        description: "Quick trial: 60 abstracts, 15 read (about half the GPU time)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: first-pass              # one Kaggle notebook (enguru-lite-worker): one run at a time
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  first-pass:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the pinned, hash-checked packages
+        run: |
+          python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
+          python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements-kaggle.lock
+
+      - name: Kaggle login check
+        run: |
+          if [ "${KAGGLE_KEY#KGAT_}" != "$KAGGLE_KEY" ]; then
+            echo "KAGGLE_API_TOKEN=$KAGGLE_KEY" >> "$GITHUB_ENV"; export KAGGLE_API_TOKEN="$KAGGLE_KEY"
+          fi
+          # `kernels list --mine` needs a real login (`datasets list` passes even with a wrong key).
+          if ! out=$(kaggle kernels list --mine --page-size 1 2>&1) || echo "$out" | grep -q "Authentication required"; then
+            echo "Kaggle rejected the login (HTTP 401): check the KAGGLE_USERNAME / KAGGLE_KEY values saved in GitHub."
+            exit 1
+          fi
+          echo "Kaggle login works"
+
+      - name: Run the first pass on Kaggle and email the result
+        env:
+          ENGURU_TOPICS: ${{ secrets.ENGURU_TOPICS }}
+          ENGURU_EMAIL_FROM: ${{ secrets.ENGURU_EMAIL_FROM }}
+          ENGURU_EMAIL_TO: ${{ secrets.ENGURU_EMAIL_TO }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          TOPIC: ${{ inputs.topic }}
+          QUICK: ${{ inputs.quick }}
+        run: |
+          umask 077
+          if [ "$QUICK" = "true" ]; then set -- --quick; else set --; fi
+          python -m enguru_lite cloud "$TOPIC" "$@"

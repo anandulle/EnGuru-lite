@@ -1,6 +1,6 @@
 """The command line behind ./enguru. Each command is a few lines; the work lives in the modules it calls.
 
-    first pass      check · run · kaggle · render · new
+    first pass      check · run · kaggle · render · new · cloud · pack-topics
     scientist team  scientist · full · verify · brief · pubmed
 """
 
@@ -196,6 +196,12 @@ def _parser() -> argparse.ArgumentParser:
     cmd("verify", verify, "check the team's files: PMIDs, quotes, numbers, licences", run_dir=True).add_argument(
         "--only", choices=STAGES)
     cmd("brief", brief, "redraw scientist/brief.html (no model calls)", run_dir=True)
+    from enguru_lite.cloud import cloud, pack
+    cl = cmd("cloud", cloud, "the first pass started by GitHub Actions; the result is emailed (see deploy/CLOUD.md)")
+    cl.add_argument("name", help="the topic's name in the ENGURU_TOPICS secret")
+    cl.add_argument("--quick", action="store_true", help="a small, fast run (60 abstracts, 15 read)")
+    cmd("pack-topics", pack, "print topic files as one YAML text for the ENGURU_TOPICS secret").add_argument(
+        "files", nargs="+", help="topics/<name>.yaml ...")
     pt = cmd("pubmed", pubmed, 'PubMed tool: search "query" [--since YEAR] [--max N] | show PMID ...')
     pt.add_argument("action", choices=["search", "show"])
     pt.add_argument("terms", nargs="+")

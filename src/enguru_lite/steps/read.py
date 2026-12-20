@@ -74,7 +74,7 @@ def clean(card: dict, abstract: str) -> dict:
         if isinstance(d, dict) and str(d.get("name") or "").strip():
             n = _num(d.get("n"))
             datasets.append({"name": clip(d["name"], 80),
-                             "n": int(n) if n and n >= 1 and n.is_integer() and number_in(n, abstract) else None})
+                             "n": int(n) if n and n >= 1 and float(n).is_integer() and number_in(n, abstract) else None})
     return {"claim": clip(card["claim"], 400), "data_types": _labels(card.get("data_types", [])),
             "datasets": datasets, "methods": _labels(card.get("methods", [])), "findings": findings,
             "limitations": _labels(card.get("limitations", []), 3, 200), "dropped_findings": dropped}

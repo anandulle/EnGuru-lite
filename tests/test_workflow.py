@@ -20,7 +20,7 @@ def make_run(tmp_path, backend=None, topic_text="Colon cancer survival models wi
 def test_whole_workflow_runs_unattended_and_checks_the_model(tmp_path):
     run = make_run(tmp_path, FakeBackend(bad_first={"screen", "extract", "open problems"}))
     files = run.execute()
-    html = open(files["html"]).read()
+    html = open(files["html"], encoding="utf-8").read()
     found, read, gaps, hyp = (run.load(s) for s in ("search", "read", "gaps", "hypothesis"))
 
     assert "Colonic Neoplasms" in found["query"] and "Made Up Heading" not in found["query"]   # MeSH verified
@@ -118,7 +118,7 @@ def test_saved_steps_hold_no_secrets(tmp_path, monkeypatch):
     run = make_run(tmp_path)
     run.execute()
     for f in (tmp_path / "run").iterdir():
-        text = f.read_text()
+        text = f.read_text(encoding="utf-8")
         assert "SECRET-NCBI-123" not in text and "SECRET-LLM-456" not in text, f.name
     assert json.loads((tmp_path / "run" / "topic.json").read_text())["model"] == "qwen3:8b"
 

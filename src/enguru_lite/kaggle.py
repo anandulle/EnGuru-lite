@@ -103,7 +103,8 @@ def _resolved_topic(topic: Topic, topic_settings: dict) -> dict:
             "seed_papers": topic.seed_papers, "settings": {k: v for k, v in topic_settings.items() if k != "kaggle"}}
 
 
-def prepare(stage: Path, topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, user: str) -> tuple[Path, Path, str]:
+def prepare(stage: Path, topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, user: str,
+            kernel_sources: list[str] | None = None) -> tuple[Path, Path, str]:
     k, token = cfg["kaggle"], uuid.uuid4().hex[:12]
     data, kernel = stage / "dataset", stage / "kernel"
     for folder in (data, kernel):
@@ -130,14 +131,43 @@ def prepare(stage: Path, topic: Topic, topic_settings: dict, cfg: dict, run_dir:
         "id": f"{user}/{k['kernel']}", "title": k["kernel"].replace("-", " ").title(), "code_file": "enguru_lite_worker.py",
         "language": "python", "kernel_type": "script", "is_private": "true", "enable_gpu": "true",
         "enable_internet": "true", "dataset_sources": [f"{user}/{k['dataset']}"], "competition_sources": [],
-        "kernel_sources": [], "machine_shape": k["accelerator"]}))
+        "kernel_sources": list(kernel_sources or []), "machine_shape": k["accelerator"]}))
     return data, kernel, token
 
 
-def _follow(api, kernel: str, poll: float = 30) -> tuple[str, str]:
-    """Print the worker's progress lines until Kaggle says the session ended."""
+def saved_downloads(api, cfg: dict) -> list[str]:
+    """Kaggle notebooks whose output holds the model files and vLLM wheels (built once, e.g. by Scribe's
+    build-cache workflow). Attached only if they finished; the worker checks them and downloads if they don't fit."""
+    found = []
+    for name in cfg["kaggle"].get("cache_kernels") or []:
+        ref = f"{api.user}/{name}"
+        try:
+            if api.state(ref)[0] == "complete":
+                found.append(ref)
+        except Exception:  # noqa: BLE001, S112 - not built: the worker downloads instead
+            continue
+    return found
+
+
+def _follow(api, kernel: str, poll: float = 30, quiet: bool = False) -> tuple[str, str]:
+    """Print the worker's progress lines until Kaggle says the session ended. quiet: print only the state, never
+    the log (in a public CI log, progress lines would show the question and the search terms)."""
     seen: set[str] = set()
     stop = threading.Event()
+    if quiet:
+        last = ""
+        while True:
+            try:
+                state, message = api.state(kernel)
+            except Exception:  # noqa: BLE001 - transient
+                state, message = "unknown", ""
+            if state != last:
+                print(f"  Kaggle: {state}", flush=True)
+                last = state
+            if state in TERMINAL:
+                time.sleep(3)
+                return state, message
+            time.sleep(poll)
 
     def stream():
         buffer = ""
@@ -196,7 +226,8 @@ def collect(api, kernel: str, stage: Path, run_dir: Path) -> dict:
         return {"status": "failed", "error": "no status.json in the result"}
 
 
-def run(topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, api=None) -> int:
+def run(topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, api=None, *, open_page: bool = True,
+        quiet: bool = False) -> int:
     api = api or Kaggle()
     k = cfg["kaggle"]
     kernel_ref, dataset_ref = f"{api.user}/{k['kernel']}", f"{api.user}/{k['dataset']}"
@@ -211,7 +242,9 @@ def run(topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, api=None) 
         print(f"The Kaggle notebook is busy ({busy}): {url}\nWait for it, or stop it there, then run this again.")
         return 1
     stage = run_dir.parent / f".kaggle-{run_dir.name}"
-    data, kernel, token = prepare(stage, topic, topic_settings, cfg, run_dir, api.user)
+    caches = saved_downloads(api, cfg)
+    print("Saved model and vLLM on Kaggle: " + ("attached, no download" if caches else "none (downloads them)"))
+    data, kernel, token = prepare(stage, topic, topic_settings, cfg, run_dir, api.user, caches)
     before = api.dataset_version(dataset_ref)
     print("Uploading the job (private dataset) ...", flush=True)
     api.upload(data, new=before is None, note=token)
@@ -225,15 +258,16 @@ def run(topic: Topic, topic_settings: dict, cfg: dict, run_dir: Path, api=None) 
         time.sleep(10)
     api.push(kernel, k["accelerator"])
     print(f"Started on Kaggle GPU T4 x2: {url}\n(about 25 min to install vLLM and load the model, then the steps)", flush=True)
-    final, message = _follow(api, kernel_ref)
+    final, message = _follow(api, kernel_ref, quiet=quiet)
     st = collect(api, kernel_ref, stage, run_dir)
     if st.get("status") != "done":
-        print(f"The Kaggle run ended: {st.get('status')}: {st.get('error') or message}")
+        print(f"The Kaggle run ended: {st.get('status')}" + ("" if quiet else f": {st.get('error') or message}"))
         print(f"Details: {stage}/result (vllm.log.txt, status.json) and {url}")
         print("Finished steps are kept: run the same command again to continue.")
         return 1
     print(f"Done on Kaggle ({st.get('model')}, {st.get('minutes')} min). The session has ended itself.")
     summary = run_dir / "summary.html"
-    print(f"Open: {summary.resolve()}")
-    webbrowser.open(summary.resolve().as_uri())
+    if open_page:
+        print(f"Open: {summary.resolve()}")
+        webbrowser.open(summary.resolve().as_uri())
     return 0

@@ -36,6 +36,9 @@ kaggle:                         # ./enguru kaggle: the same workflow, with the m
   kernel: enguru-lite-worker    # private Kaggle notebook that runs it
   vllm_version: "0.35.0"        # the version EnGuru's Kaggle runs used
   max_minutes: 600              # stop and save after this long (Kaggle ends a session at 12 h)
+  cache_kernels:                # notebooks whose output saves the model + vLLM wheels (Scribe's build-cache
+    - scribe-cache-model        #   workflow makes them); attached when finished, else the worker downloads
+    - scribe-cache-wheels
   models:                       # best first; the worker starts the first that fits and answers a test request
     - {name: Qwen/Qwen3-30B-A3B-GPTQ-Int4, min_gpu_mib: 28000, max_model_len: 32768, concurrency: 6}   # proven on T4 x2
     - {name: Qwen/Qwen3-32B-AWQ, min_gpu_mib: 28000, max_model_len: 16384, concurrency: 2}

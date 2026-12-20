@@ -67,6 +67,9 @@ The same steps one at a time:
 ./enguru help                                    # every command
 ```
 
+**No laptop?** The first pass can also run from a button on GitHub: Kaggle's GPUs do the work and the result is
+emailed to you. Your questions stay in a GitHub secret, never in the public logs. Setup: [deploy/CLOUD.md](deploy/CLOUD.md).
+
 Runs are unattended and resumable. If one stops (sleep, network, Ctrl-C, time limit), run the same command again and
 it carries on from the last finished step or agent.
 
@@ -389,8 +392,11 @@ src/enguru_lite/
     terms.py                     licence pages re-read (public https only)
     verify.py  page.py           the gate · brief.html / brief.md
   kaggle.py  kaggle_worker.py  the Kaggle route (laptop side · GPU side)
+  cloud.py                     the no-laptop route: GitHub Actions → Kaggle → email; pack-topics
   templates/                   summary.html/md, brief.html/md
   defaults.yaml                every setting, with notes
+deploy/CLOUD.md                the no-laptop setup (secrets, pack-topics, the first-pass workflow)
+.github/workflows/first-pass.yml  the button: GitHub Actions starts the first pass on Kaggle, emails the result
 docs/figures/                  Figures 1–2 (SVG, PNG, PDF) and make_figures.py, which draws them
 tests/                         offline tests with a fake model and PubMed: ./enguru test
 runs/<run>/                    (git-ignored) summary.html · one JSON per step · scientist/ (brief.html, team files,

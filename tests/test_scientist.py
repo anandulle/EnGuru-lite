@@ -204,7 +204,7 @@ def test_brief_page_has_popups_and_escapes(tmp_path):
     change(run, "brief", lambda d: d.update(confidence="<script>alert(1)</script> Abstracts only."))
     res = verify(run, pubmed=FakePM())
     (run / "scientist" / "verify.json").write_text(json.dumps(res))
-    html = page.render(run).read_text()
+    html = page.render(run).read_text(encoding="utf-8")
     assert "<script>" not in html and "&lt;script&gt;" in html
     pop = re.search(r'<span class="num" tabindex="0">2.51<span class="pop" role="tooltip">(.*?)</span></span>', html)
     assert pop and "<mark>2.51</mark>" in pop.group(1) and "11111111" in pop.group(1)

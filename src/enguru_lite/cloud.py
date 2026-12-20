@@ -1,0 +1,194 @@
+"""The first pass with no laptop: GitHub Actions starts it, Kaggle's GPUs run it, the result comes by email.
+
+    enguru pack-topics topics/a.yaml topics/b.yaml     -> one YAML text for the GitHub secret ENGURU_TOPICS
+    python -m enguru_lite cloud <name> [--quick]       (what .github/workflows/first-pass.yml runs)
+
+Your questions are private but the repository and its Actions logs are public, so:
+  - the topics travel only in the secret ENGURU_TOPICS (a mapping: name -> the topic file's content);
+  - this command prints the topic's NAME, Kaggle's state and timings, never the question, the search or a result;
+  - everything else (the summary, the run folder, any error and the model server's log) goes only to your email.
+
+Email: Gmail, from ENGURU_EMAIL_FROM to ENGURU_EMAIL_TO with the app password SMTP_PASSWORD (465, then 587).
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import smtplib
+import ssl
+import sys
+import zipfile
+from email.message import EmailMessage
+from pathlib import Path
+
+import yaml
+
+from enguru_lite.config import ConfigError, _yaml, load_settings, load_topic
+
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+CLOUD_MAX_MINUTES = 170          # the Kaggle session's own limit; the GitHub job allows 200
+MAX_ATTACH = 20 * 2**20          # Gmail accepts 25 MB per message
+
+
+# ---- topics <-> the secret --------------------------------------------------------------------------------
+
+def pack_topics(paths: list[str]) -> str:
+    """Topic files -> the text for ENGURU_TOPICS. Each file is checked exactly as a run checks it, and
+    my_results_file is read now and inlined (that path will not exist in the cloud)."""
+    packed = {}
+    for p in paths:
+        path = Path(p)
+        topic, settings = load_topic(path)                   # the run's own checks: template text, keys
+        load_settings(settings)                              # ...and no key-like value in its settings block
+        data = _yaml(path.expanduser().resolve())
+        if data.pop("my_results_file", None):
+            data["my_results"] = topic.my_results
+        name = path.stem
+        if not NAME.match(name):
+            raise ConfigError(f"{path.name}: use letters, digits, '-', '_' or '.' in the file name")
+        packed[name] = data
+    return yaml.safe_dump(packed, sort_keys=False, allow_unicode=True, width=110)
+
+
+def topic_from_secret(name: str, text: str, folder: Path) -> Path:
+    """Write topic <name> from the secret's text to folder/<name>.yaml (readable only by you)."""
+    if not NAME.match(name):
+        raise ConfigError("the topic name may use letters, digits, '-', '_' and '.' only")
+    try:
+        topics = yaml.safe_load(text or "") or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"ENGURU_TOPICS is not valid YAML (line {getattr(exc, 'problem_mark', '?')})") from None
+    if not isinstance(topics, dict) or not topics:
+        raise ConfigError("ENGURU_TOPICS is empty: make it with `enguru pack-topics topics/*.yaml`")
+    if name not in topics:
+        raise ConfigError(f"no topic '{name}' in ENGURU_TOPICS; it has: {', '.join(sorted(map(str, topics)))}")
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.yaml"
+    path.write_text(yaml.safe_dump(topics[name], sort_keys=False, allow_unicode=True), encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return path
+
+
+# ---- the email --------------------------------------------------------------------------------------------
+
+def _zip_folder(folder: Path) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(folder.rglob("*")):
+            if p.is_file():
+                z.write(p, Path(folder.name) / p.relative_to(folder))
+    return buf.getvalue()
+
+
+def build_email(name: str, run_dir: Path, stage: Path, ok: bool, sender: str, to: list[str]) -> EmailMessage:
+    """The result as an email: summary.md as the text, summary.html and the whole run folder attached.
+    On failure: the error and the end of the model server's log, so nothing private lands in public logs."""
+    msg = EmailMessage()
+    msg["From"], msg["To"] = f"EnGuru-lite <{sender}>", ", ".join(to)
+    status = {}
+    try:
+        status = json.loads((stage / "result" / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    if ok:
+        msg["Subject"] = f"EnGuru-lite · {name} · first pass ready"
+        summary = run_dir / "summary.md"
+        body = [f"First pass finished on Kaggle ({status.get('model', 'Qwen3-30B')}, {status.get('minutes', '?')} min).",
+                "",
+                "Open the attached summary.html in a browser: hover any number to see the sentence it comes from.",
+                "The scientist team (Claude agents) can continue from the attached run folder on your laptop:",
+                f"  unzip it into runs/, then:  ./enguru scientist runs/{run_dir.name}",
+                "", "-" * 70, "",
+                summary.read_text(encoding="utf-8") if summary.is_file() else "(no summary.md in the run)"]
+    else:
+        msg["Subject"] = f"EnGuru-lite · {name} · first pass did not finish"
+        vllm = stage / "result" / "vllm.log.txt"
+        body = [f"The Kaggle run ended: {status.get('status', 'no result')}",
+                f"Error: {status.get('error', 'see the Actions log for the step that failed')}",
+                "", "Finished steps are in the attached run folder (if any). Run the workflow again to retry.",
+                "", "--- end of the model server's log ---",
+                vllm.read_text(encoding="utf-8", errors="replace")[-4000:] if vllm.is_file() else "(none)"]
+    msg.set_content("\n".join(body))
+    attached = 0
+    html = run_dir / "summary.html"
+    if ok and html.is_file():
+        data = html.read_bytes()
+        msg.add_attachment(data, maintype="text", subtype="html", filename=f"{name}-summary.html")
+        attached += len(data)
+    if run_dir.is_dir() and any(run_dir.iterdir()):
+        data = _zip_folder(run_dir)
+        if attached + len(data) <= MAX_ATTACH:
+            msg.add_attachment(data, maintype="application", subtype="zip", filename=f"{run_dir.name}.zip")
+    return msg
+
+
+def send(msg: EmailMessage, sender: str, to: list[str], password: str) -> None:
+    """Gmail on 465 (SSL), then 587 (STARTTLS). Gmail answers a wrong app password by dropping the
+    connection, so that case gets its own message."""
+    errors = []
+    for port in (465, 587):
+        stage = "connecting"
+        try:
+            ctx = ssl.create_default_context()
+            server = smtplib.SMTP_SSL("smtp.gmail.com", port, timeout=60, context=ctx) if port == 465 \
+                else smtplib.SMTP("smtp.gmail.com", port, timeout=60)
+            with server:
+                if port == 587:
+                    stage = "starting TLS"
+                    server.starttls(context=ctx)
+                stage = "logging in"
+                server.login(sender, password)
+                stage = "sending"
+                server.send_message(msg, from_addr=sender, to_addrs=to)
+            return
+        except smtplib.SMTPAuthenticationError:
+            raise RuntimeError("Gmail refused the app password (SMTP_PASSWORD)") from None
+        except (smtplib.SMTPException, OSError) as exc:
+            errors.append(f"port {port} while {stage}: {exc}")
+    hint = (" Gmail drops the connection on a wrong app password: make a new one for ENGURU_EMAIL_FROM's account."
+            if all("logging in" in e for e in errors) else "")
+    raise RuntimeError("could not send the email (" + "; ".join(errors) + ")." + hint)
+
+
+# ---- the command ------------------------------------------------------------------------------------------
+
+def cloud(args) -> int:
+    from enguru_lite import kaggle
+    from enguru_lite.cli import _merge, _out, _topic
+
+    sender = os.environ.get("ENGURU_EMAIL_FROM", "").strip()
+    to = [a.strip() for a in os.environ.get("ENGURU_EMAIL_TO", "").split(",") if a.strip()]
+    password = (os.environ.get("SMTP_PASSWORD") or "").strip()
+    missing = [n for n, v in (("ENGURU_EMAIL_FROM", sender), ("ENGURU_EMAIL_TO", to), ("SMTP_PASSWORD", password)) if not v]
+    if missing:                                       # fail before spending GPU time on a result nobody receives
+        raise ConfigError("missing GitHub secret(s): " + ", ".join(missing))
+
+    path = topic_from_secret(args.name, os.environ.get("ENGURU_TOPICS", ""), Path("topics"))
+    args.topic, args.out = str(path), None
+    topic, topic_settings, cfg = _topic(args)
+    cfg = _merge(cfg, {"kaggle": {"max_minutes": min(CLOUD_MAX_MINUTES, cfg["kaggle"]["max_minutes"])}})
+    run_dir = _out(topic, args, kaggle=True)
+    print(f"Topic: {args.name}{' (quick trial)' if args.quick else ''}", flush=True)
+    try:
+        code = kaggle.run(topic, topic_settings, cfg, run_dir, open_page=False, quiet=True)
+    except Exception as exc:  # noqa: BLE001 - still email what happened; the text stays out of the public log
+        print(f"The cloud run stopped ({type(exc).__name__}); details are in the email.", flush=True)
+        (run_dir.parent / f".kaggle-{run_dir.name}" / "result").mkdir(parents=True, exist_ok=True)
+        (run_dir.parent / f".kaggle-{run_dir.name}" / "result" / "status.json").write_text(
+            json.dumps({"status": "failed", "error": str(exc)[-2000:]}), encoding="utf-8")
+        code = 1
+    stage = run_dir.parent / f".kaggle-{run_dir.name}"
+    send(build_email(args.name, run_dir, stage, code == 0, sender, to), sender, to, password)
+    print("Emailed the " + ("result" if code == 0 else "failure report"), flush=True)
+    return code
+
+
+def pack(args) -> int:
+    sys.stdout.write(pack_topics(args.files))
+    return 0
