@@ -37,3 +37,6 @@ ignore = ["E501", "S101", "S311"]
 [tool.ruff.lint.per-file-ignores]
 # Runs only on a single-user Kaggle VM: fixed commands as argument lists (no shell), its own /tmp.
 "src/enguru_lite/kaggle_worker.py" = ["S603", "S607", "S108", "S310"]
+# git with fixed arguments as a list (no shell), on the CI runner: saves a run to the private results repository.
+"src/enguru_lite/cloud.py" = ["S603", "S607"]
+"tests/test_cloud.py" = ["S603", "S607"]

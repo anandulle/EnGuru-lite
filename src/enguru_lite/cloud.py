@@ -8,6 +8,10 @@ Your questions are private but the repository and its Actions logs are public, s
   - this command prints the topic's NAME, Kaggle's state and timings, never the question, the search or a result;
   - everything else (the summary, the run folder, any error and the model server's log) goes only to your email.
 
+Results: saved to the PRIVATE repository anandulle/research-results (enguru/<run>/: summary.html, summary.md,
+run.zip, meta.json) with the write-only deploy key RESULTS_DEPLOY_KEY; Research Runner shows them. The email is
+then only a short notice. If saving fails (or there is no key), the full result is emailed instead.
+
 Email: Gmail, from ENGURU_EMAIL_FROM to ENGURU_EMAIL_TO with the app password SMTP_PASSWORD (465, then 587).
 """
 
@@ -17,9 +21,13 @@ import io
 import json
 import os
 import re
+import shutil
 import smtplib
 import ssl
+import subprocess
 import sys
+import tempfile
+import time
 import zipfile
 from email.message import EmailMessage
 from pathlib import Path
@@ -28,6 +36,8 @@ import yaml
 
 from enguru_lite.config import ConfigError, _yaml, load_settings, load_topic
 
+RESULTS_REPO = "git@github.com:anandulle/research-results.git"
+SITE = "https://anandulle.github.io/research-runner/#results"
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 CLOUD_MAX_MINUTES = 170          # the Kaggle session's own limit; the GitHub job allows 200
 MAX_ATTACH = 20 * 2**20          # Gmail accepts 25 MB per message
@@ -156,6 +166,81 @@ def send(msg: EmailMessage, sender: str, to: list[str], password: str) -> None:
     raise RuntimeError("could not send the email (" + "; ".join(errors) + ")." + hint)
 
 
+# ---- results -> the private repository research-results ----------------------------------------------
+
+def _status(stage: Path) -> dict:
+    try:
+        return json.loads((stage / "result" / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, dest: Path) -> Path:
+    """What Research Runner shows for one run: summary.html/.md, run.zip (to continue with the scientist team on a
+    laptop) and meta.json. A failed run keeps its error and the end of the model server's log instead."""
+    dest.mkdir(parents=True, exist_ok=True)
+    st = _status(stage)
+    meta = {"project": "enguru", "topic": name, "run": run_dir.name, "status": "done" if ok else "failed",
+            "quick": bool(quick), "model": st.get("model"), "minutes": st.get("minutes"),
+            "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    if ok:
+        for f in ("summary.html", "summary.md"):
+            if (run_dir / f).is_file():
+                shutil.copy(run_dir / f, dest / f)
+    else:
+        meta["error"] = str(st.get("error") or st.get("status") or "the run did not finish")[-2000:]
+        vllm = stage / "result" / "vllm.log.txt"
+        if vllm.is_file():
+            (dest / "vllm.log.txt").write_text(vllm.read_text(encoding="utf-8", errors="replace")[-20000:],
+                                               encoding="utf-8")
+    if run_dir.is_dir() and any(run_dir.iterdir()):
+        (dest / "run.zip").write_bytes(_zip_folder(run_dir))
+    (dest / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    return dest
+
+
+def save_result(folder: Path, where: str, key: str, message: str, attempts: int = 3) -> None:
+    """Push folder to <where> in research-results with the deploy key (it can write to that repository only)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        key_file = Path(tmp) / "key"
+        key_file.write_text(key.strip() + "\n", encoding="utf-8")
+        key_file.chmod(0o600)
+        env = {**os.environ, "GIT_SSH_COMMAND": f"ssh -i {key_file} -o IdentitiesOnly=yes "
+                                                "-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null"}
+        repo = Path(tmp) / "repo"
+
+        def git(*a, check=True):
+            return subprocess.run(["git", "-C", str(repo), *a], env=env, check=check, capture_output=True, text=True)
+        subprocess.run(["git", "clone", "-q", "--depth", "1", RESULTS_REPO, str(repo)], env=env, check=True,
+                       capture_output=True, text=True)
+        git("config", "user.name", "research-bot")
+        git("config", "user.email", "research-bot@users.noreply.github.com")
+        target = repo / where
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(folder, target)
+        git("add", "-A", where)
+        if git("diff", "--cached", "--quiet", check=False).returncode == 0:
+            return                                    # identical to what is saved already
+        git("commit", "-q", "-m", message)
+        for i in range(attempts):                     # Scribe may push at the same moment: rebase and retry
+            if git("push", "-q", "origin", "HEAD", check=False).returncode == 0:
+                return
+            git("pull", "-q", "--rebase", "origin", "HEAD", check=False)
+            time.sleep(3 * (i + 1))
+        raise RuntimeError("could not push the result to research-results")
+
+
+def notice_email(name: str, ok: bool, quick: bool, sender: str, to: list[str]) -> EmailMessage:
+    """A short note: the result itself is in Research Runner (nothing about the research in the email)."""
+    msg = EmailMessage()
+    msg["From"], msg["To"] = f"EnGuru-lite <{sender}>", ", ".join(to)
+    what = "first pass ready" if ok else "first pass did not finish"
+    msg["Subject"] = f"EnGuru-lite · {name} · {what}"
+    msg.set_content(f"{'Quick trial of ' if quick else ''}{name}: {what}.\n\n"
+                    f"Open it in Research Runner → Results:\n{SITE}\n")
+    return msg
+
+
 # ---- the command ------------------------------------------------------------------------------------------
 
 def cloud(args) -> int:
@@ -184,8 +269,21 @@ def cloud(args) -> int:
             json.dumps({"status": "failed", "error": str(exc)[-2000:]}), encoding="utf-8")
         code = 1
     stage = run_dir.parent / f".kaggle-{run_dir.name}"
-    send(build_email(args.name, run_dir, stage, code == 0, sender, to), sender, to, password)
-    print("Emailed the " + ("result" if code == 0 else "failure report"), flush=True)
+    ok = code == 0
+    saved = False
+    key = os.environ.get("RESULTS_DEPLOY_KEY", "")
+    if key.strip():
+        try:
+            folder = result_folder(args.name, run_dir, stage, ok, args.quick, Path("results") / run_dir.name)
+            save_result(folder, f"enguru/{run_dir.name}", key, f"enguru: {args.name} ({'done' if ok else 'failed'})")
+            saved = True
+            print("Saved the result to research-results (Research Runner → Results)", flush=True)
+        except Exception as exc:  # noqa: BLE001 - fall back to the full email, so nothing is lost
+            print(f"Could not save the result ({type(exc).__name__}): emailing it in full instead", flush=True)
+    msg = notice_email(args.name, ok, args.quick, sender, to) if saved else \
+        build_email(args.name, run_dir, stage, ok, sender, to)
+    send(msg, sender, to, password)
+    print("Emailed " + ("a short notice" if saved else "the " + ("result" if ok else "failure report")), flush=True)
     return code
 
 

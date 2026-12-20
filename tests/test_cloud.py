@@ -219,3 +219,77 @@ def test_workflow_passes_secrets_and_inputs_only_through_env():
         run = step.get("run", "")
         assert "secrets." not in run and "inputs." not in run, step.get("name")
     assert "--require-hashes" in wf["jobs"]["first-pass"]["steps"][2]["run"]
+
+
+# ---- results saved to the private repository ---------------------------------------------------------------
+
+def _bare_repo(tmp_path):
+    import subprocess
+    bare = tmp_path / "results.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    work = tmp_path / "seed"
+    subprocess.run(["git", "clone", "-q", str(bare), str(work)], check=True, capture_output=True)
+    (work / "README.md").write_text("results")
+    for a in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"],
+              ["push", "-q", "origin", "HEAD:main"]):
+        subprocess.run(["git", "-C", str(work), *a], check=True, capture_output=True)
+    return bare
+
+
+def _files_in(bare, path):
+    import subprocess
+    out = subprocess.run(["git", "--git-dir", str(bare), "ls-tree", "-r", "--name-only", "main", path],
+                         capture_output=True, text=True, check=True).stdout
+    return sorted(out.split())
+
+
+def test_result_folder_holds_the_page_the_run_and_meta(tmp_path):
+    run, stage = _finished(tmp_path, {"status": "done", "model": "Qwen3-30B", "minutes": 16})
+    dest = cloud.result_folder("colon", run, stage, True, True, tmp_path / "out")
+    assert sorted(p.name for p in dest.iterdir()) == ["meta.json", "run.zip", "summary.html", "summary.md"]
+    meta = json.loads((dest / "meta.json").read_text())
+    assert meta["topic"] == "colon" and meta["status"] == "done" and meta["quick"] is True and meta["minutes"] == 16
+    run2, stage2 = _finished(tmp_path / "f", {"status": "failed", "error": "No model could run"})
+    dest2 = cloud.result_folder("colon", run2, stage2, False, False, tmp_path / "out2")
+    assert json.loads((dest2 / "meta.json").read_text())["error"] == "No model could run"
+    assert (dest2 / "vllm.log.txt").exists() and not (dest2 / "summary.html").exists()
+
+
+def test_results_are_pushed_and_two_writers_do_not_clash(tmp_path, monkeypatch):
+    bare = _bare_repo(tmp_path)
+    monkeypatch.setattr(cloud, "RESULTS_REPO", str(bare))
+    run, stage = _finished(tmp_path, {"status": "done"})
+    folder = cloud.result_folder("colon", run, stage, True, False, tmp_path / "out")
+    cloud.save_result(folder, "enguru/colon-1", "dummy-key", "enguru: colon")
+    cloud.save_result(folder, "scribe/daily-digest-x", "dummy-key", "scribe")      # another writer, later
+    cloud.save_result(folder, "enguru/colon-1", "dummy-key", "enguru: colon again")  # same run again: replaced
+    assert _files_in(bare, "enguru") == [f"enguru/colon-1/{n}" for n in
+                                         ("meta.json", "run.zip", "summary.html", "summary.md")]
+    assert _files_in(bare, "scribe")
+
+
+def test_saved_result_means_a_short_notice_with_nothing_private(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ENGURU_TOPICS", cloud.pack_topics([str(_topic_file(tmp_path))]))
+    for k, v in (("ENGURU_EMAIL_FROM", "me@gmail.com"), ("ENGURU_EMAIL_TO", "me@gmail.com"), ("SMTP_PASSWORD", "x"),
+                 ("RESULTS_DEPLOY_KEY", "-----BEGIN KEY-----")):
+        monkeypatch.setenv(k, v)
+    def fake_run(*a, **k):
+        if not (tmp_path / "runs").exists():
+            _finished(tmp_path, {"status": "done"})
+        return 0
+    monkeypatch.setattr(kaggle, "run", fake_run)
+    pushed, sent = [], []
+    monkeypatch.setattr(cloud, "save_result", lambda folder, where, key, msg: pushed.append(where))
+    monkeypatch.setattr(cloud, "send", lambda msg, *a: sent.append(msg))
+    assert cloud.cloud(argparse.Namespace(name="colon", quick=False)) == 0
+    assert len(pushed) == 1 and pushed[0].startswith("enguru/colon-") and pushed[0].endswith("-kaggle")
+    body = sent[0].get_body(("plain",)).get_content()
+    assert "research-runner" in body and "Best hypothesis" not in body and not list(sent[0].iter_attachments())
+
+    def broken(*a):
+        raise RuntimeError("network")
+    monkeypatch.setattr(cloud, "save_result", broken)          # saving fails: the full result is emailed instead
+    sent.clear()
+    assert cloud.cloud(argparse.Namespace(name="colon", quick=False)) == 0
+    assert "Best hypothesis" in sent[0].get_body(("plain",)).get_content()

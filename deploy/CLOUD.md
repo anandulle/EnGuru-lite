@@ -1,14 +1,16 @@
 # The first pass in the cloud: no laptop needed
 
 Click a button on GitHub (or run one `gh` command from any device). GitHub Actions starts the first pass on
-Kaggle's free GPUs (T4 ×2, Qwen3-30B-A3B through vLLM), and the result arrives by email: the summary as text,
-`summary.html` and the whole run folder attached. It is free: no paid AI API.
+Kaggle's free GPUs (T4 ×2, Qwen3-30B-A3B through vLLM). The result is saved to your **private** repository
+`research-results` and shown in [Research Runner](https://anandulle.github.io/research-runner/) → Results (the
+summary page, and the run folder to continue on a laptop); a short email says it is ready. It is free: no paid AI API.
 
 ```
 you: Run workflow "first-pass", topic = colon_survival
   → GitHub Actions: reads that topic from the ENGURU_TOPICS secret, uploads it to a PRIVATE Kaggle dataset
   → Kaggle GPU T4 ×2: vLLM + Qwen3-30B-A3B, the eight first-pass steps (about 15–25 min)
-  → GitHub Actions: emails you the summary and the run folder
+  → GitHub Actions: saves it to the private repo research-results, emails you a short notice
+  → Research Runner → Results: read the plan on any device
 ```
 
 The Claude agent team is not run in the cloud (it needs your Claude login and costs about $5–6 a run). Continue
@@ -36,6 +38,7 @@ Pick topic names that do not give your idea away (`colon_survival` is fine).
    | `ENGURU_EMAIL_TO` | where it goes (several: separate with commas) |
    | `SMTP_PASSWORD` | a Gmail app password for `ENGURU_EMAIL_FROM` (myaccount.google.com/apppasswords) |
    | `ENGURU_TOPICS` | your topic files, packed (next step) |
+| `RESULTS_DEPLOY_KEY` | private key of a deploy key with write access to your private `research-results` repo (without it, the full result is emailed instead) |
 
 2. **Pack your topics** into the `ENGURU_TOPICS` secret. Each file is checked exactly as a run would check it, and
    a `my_results_file` is read now and inlined:

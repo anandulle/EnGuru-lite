@@ -1,7 +1,8 @@
 name: first-pass
 
 # EnGuru-lite's first pass with no laptop: GitHub Actions starts it, Kaggle's free GPUs (T4 x2, Qwen3-30B-A3B
-# via vLLM) run it, and the result (summary + the whole run folder) arrives by email.
+# via vLLM) run it; the result is saved to the PRIVATE repo research-results (shown in Research Runner) and a
+# short email says it is ready.
 # Your questions stay private: they travel only in the ENGURU_TOPICS secret, and this log shows the topic's
 # NAME and Kaggle's state, never the question, the searches or the results. Setup: deploy/CLOUD.md.
 on:
@@ -55,12 +56,13 @@ jobs:
           fi
           echo "Kaggle login works"
 
-      - name: Run the first pass on Kaggle and email the result
+      - name: Run the first pass on Kaggle, save the result, email a notice
         env:
           ENGURU_TOPICS: ${{ secrets.ENGURU_TOPICS }}
           ENGURU_EMAIL_FROM: ${{ secrets.ENGURU_EMAIL_FROM }}
           ENGURU_EMAIL_TO: ${{ secrets.ENGURU_EMAIL_TO }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          RESULTS_DEPLOY_KEY: ${{ secrets.RESULTS_DEPLOY_KEY }}   # writes to the private research-results only
           TOPIC: ${{ inputs.topic }}
           QUICK: ${{ inputs.quick }}
         run: |
