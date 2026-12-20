@@ -160,3 +160,16 @@ def test_data_section_separates_downloads_requests_and_unnamed_groups():
     named = env().tests["named"]
     assert named({"name": "TCGA-READ"}) and named({"name": "PETACC-8"}) and named({"name": "Norway validation cohort"})
     assert not named({"name": "colorectal cancer patients"}) and not named({"name": "colorectal cancer (CRC) patients"})
+
+
+def test_a_pooled_total_is_not_given_to_each_dataset_and_official_sizes_fill_gaps():
+    from enguru_lite.steps.evidence_tables import data_table
+    cards = {
+        "P1": {"datasets": [{"name": "PETACC-8", "n": 1996}, {"name": "TCGA", "n": 1996}], "data_types": []},
+        "P2": {"datasets": [{"name": "TCGA", "n": 500}, {"name": "TCGA-READ", "n": None}], "data_types": []},
+    }
+    rows = {r["name"]: r for r in data_table(cards)["datasets"]}
+    assert rows["PETACC-8"]["max_n"] is None                         # the pooled 1,996 belongs to neither
+    assert rows["TCGA"]["max_n"] == 500 and rows["TCGA"]["max_n_paper"] == "P2"
+    assert rows["TCGA-READ"]["max_n"] is None and rows["TCGA-READ"]["official_n"] == 172
+    assert "Genomic Data Commons" in rows["TCGA-READ"]["official_source"]

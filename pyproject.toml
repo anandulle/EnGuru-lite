@@ -21,7 +21,7 @@ enguru-lite = "enguru_lite.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-enguru_lite = ["defaults.yaml", "topic_template.yaml", "templates/*"]
+enguru_lite = ["defaults.yaml", "topic_template.yaml", "dataset_sizes.yaml", "templates/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

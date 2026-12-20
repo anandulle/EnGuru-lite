@@ -66,10 +66,28 @@ def _type_key(name: str) -> str:
     return _SAME_KIND.get(key, key)
 
 
+def _official_sizes() -> dict[str, dict]:
+    import yaml
+
+    from enguru_lite.config import PACKAGE
+    try:
+        rows = yaml.safe_load((PACKAGE / "dataset_sizes.yaml").read_text(encoding="utf-8")) or []
+    except OSError:
+        return {}
+    return {_key(r["name"]): r for r in rows if isinstance(r, dict) and r.get("name") and r.get("patients")}
+
+
 def data_table(cards: dict, limit: int = 12) -> dict:
     sets: dict[str, dict] = {}
     for pid, c in cards.items():
+        # One abstract giving the same n to several datasets (a pooled total) cannot say which one it belongs to.
+        counts: dict = defaultdict(int)
         for d in c["datasets"]:
+            if d.get("n"):
+                counts[d["n"]] += 1
+        for d in c["datasets"]:
+            if d.get("n") and counts[d["n"]] > 1:
+                d = {**d, "n": None}
             name = canonical(d["name"])
             if not name:
                 continue
@@ -79,8 +97,12 @@ def data_table(cards: dict, limit: int = 12) -> dict:
             if d["n"] and (row["max_n"] or 0) < d["n"]:
                 row["max_n"], row["max_n_paper"] = d["n"], pid
     rows = sorted(sets.values(), key=lambda r: (-len(r["papers"]), -(r["max_n"] or 0)))
+    official = _official_sizes()
     for r in rows:
         r["public"] = bool(PUBLIC.search(r["name"]))
+        ref = official.get(_key(r["name"]))
+        if ref and not r["max_n"]:                      # no abstract states it: the provider's own count
+            r["official_n"], r["official_source"], r["official_url"] = ref["patients"], ref["source"], ref.get("url", "")
     types: dict[str, int] = defaultdict(int)
     names: dict[str, str] = {}
     for c in cards.values():

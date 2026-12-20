@@ -8,7 +8,7 @@ Your questions are private but the repository and its Actions logs are public, s
   - this command prints the topic's NAME, Kaggle's state and timings, never the question, the search or a result;
   - everything else (the summary, the run folder, any error and the model server's log) goes only to your email.
 
-Results: saved to the PRIVATE repository anandulle/research-results (enguru/<run>/: summary.html, summary.md,
+Results: saved to your PRIVATE results repository (<owner>/research-results, or $RESULTS_REPO; enguru/<run>/: summary.html, summary.md,
 run.zip, meta.json) with the deploy key RESULTS_DEPLOY_KEY (or $RESULTS_REPO_URL). Its publisher then locks the
 page with a one-time code, puts it on the site and emails you the link and code. If saving fails (or there is no
 key), the full result is emailed from here instead, so it is never lost.
@@ -37,7 +37,13 @@ import yaml
 
 from enguru_lite.config import ConfigError, _yaml, load_settings, load_topic
 
-RESULTS_REPO = "git@github.com:anandulle/research-results.git"   # or $RESULTS_REPO_URL (https with a token)
+
+def results_repo_url() -> str:
+    """$RESULTS_REPO_URL (https with a token), else git@github.com:<$RESULTS_REPO or <owner>/research-results>.git"""
+    if os.environ.get("RESULTS_REPO_URL"):
+        return os.environ["RESULTS_REPO_URL"]
+    repo = os.environ.get("RESULTS_REPO") or f"{os.environ.get('GITHUB_REPOSITORY_OWNER', '')}/research-results"
+    return f"git@github.com:{repo}.git"
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 CLOUD_MAX_MINUTES = 170          # the Kaggle session's own limit
 CLOUD_WAIT_MINUTES = 60          # wait this long for an earlier run on the same Kaggle notebook (the job allows 330)
@@ -219,6 +225,7 @@ def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, 
         pass
     meta = {"project": "enguru", "topic": name, "question": question, "run": run_dir.name,
             "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+            "label": " ".join(os.environ.get("ENGURU_LABEL", "").split())[:60],   # your own short name for it
             "status": "done" if ok else "failed",
             "quick": bool(quick), "model": st.get("model"), "minutes": st.get("minutes"),
             "finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -241,7 +248,7 @@ def result_folder(name: str, run_dir: Path, stage: Path, ok: bool, quick: bool, 
 
 def save_result(folder: Path, where: str, key: str, message: str, attempts: int = 3) -> None:
     """Push folder to <where> in research-results with the deploy key (it can write to that repository only)."""
-    url = os.environ.get("RESULTS_REPO_URL") or RESULTS_REPO
+    url = results_repo_url()
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ)
         if key.strip():                              # the deploy key (from the public repositories' workflows)

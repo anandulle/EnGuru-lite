@@ -259,7 +259,7 @@ def test_result_folder_holds_the_page_the_run_and_meta(tmp_path):
 
 def test_results_are_pushed_and_two_writers_do_not_clash(tmp_path, monkeypatch):
     bare = _bare_repo(tmp_path)
-    monkeypatch.setattr(cloud, "RESULTS_REPO", str(bare))
+    monkeypatch.setenv("RESULTS_REPO_URL", str(bare))
     run, stage = _finished(tmp_path, {"status": "done"})
     folder = cloud.result_folder("colon", run, stage, True, False, tmp_path / "out")
     cloud.save_result(folder, "enguru/colon-1", "dummy-key", "enguru: colon")

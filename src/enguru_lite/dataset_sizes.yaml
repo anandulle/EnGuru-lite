@@ -1,0 +1,17 @@
+# Official sizes of well-known public datasets, shown in a plan's Data table only when no abstract states a size.
+# Each row is checked at its source; add one only after checking it. Matching ignores case and punctuation.
+- name: TCGA-READ
+  patients: 172
+  source: NCI Genomic Data Commons, project TCGA-READ (case count)
+  url: https://portal.gdc.cancer.gov/projects/TCGA-READ
+  checked_on: "2026-12"
+- name: TCGA-COAD
+  patients: 461
+  source: NCI Genomic Data Commons, project TCGA-COAD (case count)
+  url: https://portal.gdc.cancer.gov/projects/TCGA-COAD
+  checked_on: "2026-12"
+- name: TCGA
+  patients: 11428
+  source: NCI Genomic Data Commons, all 33 TCGA projects (case count)
+  url: https://portal.gdc.cancer.gov/
+  checked_on: "2026-12"
